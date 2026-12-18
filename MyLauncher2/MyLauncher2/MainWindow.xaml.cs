@@ -1,5 +1,8 @@
-﻿using System.ComponentModel;
+﻿// MainWindow.xaml.cs
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Forms;
+using System.Windows.Media;
 
 namespace MyLauncher2;
 
@@ -11,14 +14,19 @@ public partial class MainWindow : Window
     #region 定数
 
     /// <summary>
-    /// ウィンドウの初期表示幅。
+    /// ウィンドウの初期表示幅（DIP）。
     /// </summary>
     private const double DefaultWidth = 720;
 
     /// <summary>
-    /// ウィンドウの初期表示高さ。
+    /// ウィンドウの初期表示高さ（DIP）。
     /// </summary>
     private const double DefaultHeight = 480;
+
+    /// <summary>
+    /// 標準DPI（96 DPI）。
+    /// </summary>
+    private const double StandardDpi = 96.0;
 
     #endregion
 
@@ -56,10 +64,12 @@ public partial class MainWindow : Window
     #region メソッド
 
     /// <summary>
-    /// ランチャーを表示して前面化する。
+    /// ランチャーをカーソルのあるモニターの作業領域中央へ配置し、最前面で表示する。
     /// </summary>
     public void ShowLauncher()
     {
+        PositionAtActiveScreenCenter();
+
         if (!IsVisible)
         {
             Show();
@@ -70,6 +80,7 @@ public partial class MainWindow : Window
             WindowState = WindowState.Normal;
         }
 
+        Topmost = true;
         Activate();
     }
 
@@ -100,6 +111,50 @@ public partial class MainWindow : Window
         Width = DefaultWidth;
         Height = DefaultHeight;
         ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Topmost = true;
+    }
+
+    /// <summary>
+    /// カーソル位置のモニターの作業領域中央へウィンドウ座標を移動する。
+    /// </summary>
+    private void PositionAtActiveScreenCenter()
+    {
+        var cursorPosition = System.Windows.Forms.Control.MousePosition;
+        var screen = Screen.FromPoint(cursorPosition);
+        var dpiScale = GetDpiScale();
+
+        var workLeft = screen.WorkingArea.Left / dpiScale.DpiScaleX;
+        var workTop = screen.WorkingArea.Top / dpiScale.DpiScaleY;
+        var workWidth = screen.WorkingArea.Width / dpiScale.DpiScaleX;
+        var workHeight = screen.WorkingArea.Height / dpiScale.DpiScaleY;
+
+        var targetWidth = ActualWidth > 0 ? ActualWidth : Width;
+        var targetHeight = ActualHeight > 0 ? ActualHeight : Height;
+
+        Left = workLeft + (workWidth - targetWidth) / 2.0;
+        Top = workTop + (workHeight - targetHeight) / 2.0;
+    }
+
+    /// <summary>
+    /// 現在のウィンドウに適用されているDPIスケールを取得する。
+    /// </summary>
+    /// <returns>X/Y方向のDPIスケール情報。</returns>
+    private DpiScale GetDpiScale()
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is not null)
+        {
+            var matrix = source.CompositionTarget.TransformToDevice;
+            var scaleX = matrix.M11 > 0 ? matrix.M11 : 1.0;
+            var scaleY = matrix.M22 > 0 ? matrix.M22 : 1.0;
+            return new DpiScale(scaleX, scaleY);
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new DpiScale(
+            dpi.DpiScaleX > 0 ? dpi.DpiScaleX : StandardDpi / StandardDpi,
+            dpi.DpiScaleY > 0 ? dpi.DpiScaleY : StandardDpi / StandardDpi);
     }
 
     #endregion
