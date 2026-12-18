@@ -130,6 +130,12 @@ public partial class App : WpfApplication
             }
 
             _isExiting = true;
+
+            if (MainWindow is MainWindow window)
+            {
+                window.PrepareForShutdown();
+            }
+
             DisposeTrayIcon();
             Shutdown();
         });
