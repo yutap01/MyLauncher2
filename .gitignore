@@ -1,0 +1,54 @@
+## Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]inaries/
+[Ll]og/
+[Ll]ogs/
+
+## Visual Studio cache/options
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.csproj.user
+*.publishsettings
+*.pubxml.user
+
+## .NET / NuGet
+project.lock.json
+project.fragment.json
+artifacts/
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nupkg
+*.snupkg
+
+## ClickOnce / Publish
+publish/
+*.publish.xml
+
+## Windows / OS metadata
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.appx
+*.msm
+*.msp
+
+## Local runtime data / icon cache (if placed inside repo)
+*.bak
