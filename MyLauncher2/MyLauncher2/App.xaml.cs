@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿// App.xaml.cs
+using System.Windows;
 using MyLauncher2.Services;
 using WpfApplication = System.Windows.Application;
 
@@ -60,6 +61,29 @@ public partial class App : WpfApplication
     #region メソッド
 
     /// <summary>
+    /// アプリケーション起動時の初期化を行う。
+    /// </summary>
+    /// <param name="e">起動イベント引数。</param>
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        InitializeTrayIcon();
+        InitializeMainWindow();
+    }
+
+    /// <summary>
+    /// アプリケーション終了時のリソース解放を行う。
+    /// </summary>
+    /// <param name="e">終了イベント引数。</param>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        DisposeTrayIcon();
+        base.OnExit(e);
+    }
+
+    /// <summary>
     /// タスクトレイ常駐サービスを初期化する。
     /// </summary>
     private void InitializeTrayIcon()
@@ -71,13 +95,13 @@ public partial class App : WpfApplication
     }
 
     /// <summary>
-    /// メインウィンドウを破棄せず利用できるよう初期化する。
+    /// メインウィンドウを初期化し、起動時プリウォームを行って待機する。
     /// </summary>
     private void InitializeMainWindow()
     {
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
-        mainWindow.Hide();
+        mainWindow.WarmUp();
     }
 
     /// <summary>
@@ -92,12 +116,7 @@ public partial class App : WpfApplication
                 return;
             }
 
-            if (!window.IsVisible)
-            {
-                window.Show();
-            }
-
-            window.Activate();
+            window.ShowLauncher();
         });
     }
 
@@ -108,12 +127,21 @@ public partial class App : WpfApplication
     {
         Dispatcher.Invoke(() =>
         {
-            // TODO: 設定画面の実装後に差し替える。
-            System.Windows.MessageBox.Show(
-                SettingsPlaceholderMessage,
-                SettingsPlaceholderTitle,
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            var window = MainWindow as MainWindow;
+            window?.SuppressHideOnDeactivate(true);
+
+            try
+            {
+                // TODO: 設定画面の実装後に差し替える。
+                System.Windows.MessageBox.Show(
+                    SettingsPlaceholderMessage,
+                    SettingsPlaceholderTitle,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            } finally
+            {
+                window?.SuppressHideOnDeactivate(false);
+            }
         });
     }
 
@@ -148,33 +176,6 @@ public partial class App : WpfApplication
     {
         _trayIconService?.Dispose();
         _trayIconService = null;
-    }
-
-    #endregion
-
-    #region イベントハンドラ
-
-    /// <summary>
-    /// アプリケーション起動時の初期化を行う。
-    /// </summary>
-    /// <param name="e">起動イベント引数。</param>
-    protected override void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
-
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        InitializeTrayIcon();
-        InitializeMainWindow();
-    }
-
-    /// <summary>
-    /// アプリケーション終了時のリソース解放を行う。
-    /// </summary>
-    /// <param name="e">終了イベント引数。</param>
-    protected override void OnExit(ExitEventArgs e)
-    {
-        DisposeTrayIcon();
-        base.OnExit(e);
     }
 
     #endregion
