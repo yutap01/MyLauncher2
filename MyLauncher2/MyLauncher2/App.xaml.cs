@@ -28,6 +28,11 @@ public partial class App : Application
     /// </summary>
     private DesktopDoubleClickHookService? _desktopDoubleClickHook;
 
+    /// <summary>
+    /// 左右同時押し（左右Shift／左右Ctrl／左右Alt）を検知するフックサービス。
+    /// </summary>
+    private ChordKeyHookService? _chordKeyHookService;
+
     #endregion
 
     #region イベントハンドラ
@@ -43,6 +48,7 @@ public partial class App : Application
         InitializeMainWindow();
         InitializeTrayIcon();
         InitializeDesktopDoubleClickHook();
+        InitializeChordKeyHook();
     }
 
     /// <summary>
@@ -88,15 +94,28 @@ public partial class App : Application
     /// </summary>
     private void InitializeDesktopDoubleClickHook()
     {
-        var hook = new DesktopDoubleClickHookService(Dispatcher, OnDesktopDoubleClickRequested);
+        var hook = new DesktopDoubleClickHookService(Dispatcher, OnTriggerRequested);
         hook.Start();
         _desktopDoubleClickHook = hook;
     }
 
     /// <summary>
-    /// デスクトップダブルクリック検知時にランチャーを表示する。
+    /// 左右同時押しによるランチャー呼び出しフックを開始する。
     /// </summary>
-    private void OnDesktopDoubleClickRequested()
+    private void InitializeChordKeyHook()
+    {
+        var hook = new ChordKeyHookService(
+            Dispatcher,
+            OnTriggerRequested,
+            ChordKeyHookService.ChordPairKind.Shift);
+        hook.Start();
+        _chordKeyHookService = hook;
+    }
+
+    /// <summary>
+    /// 入力トリガー検知時に、非表示状態であればランチャーを表示する。
+    /// </summary>
+    private void OnTriggerRequested()
     {
         if (_mainWindow is { IsVisible: false })
         {
@@ -105,17 +124,21 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 登録済みの入力フックを安全に破棄する。
+    /// 登録済みの入力フックをすべて安全に破棄する。
     /// </summary>
     private void DisposeInputHooks()
     {
-        if (_desktopDoubleClickHook == null)
+        if (_desktopDoubleClickHook != null)
         {
-            return;
+            _desktopDoubleClickHook.Dispose();
+            _desktopDoubleClickHook = null;
         }
 
-        _desktopDoubleClickHook.Dispose();
-        _desktopDoubleClickHook = null;
+        if (_chordKeyHookService != null)
+        {
+            _chordKeyHookService.Dispose();
+            _chordKeyHookService = null;
+        }
     }
 
     /// <summary>
