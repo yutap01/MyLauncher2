@@ -38,6 +38,11 @@ public partial class App : Application
     /// </summary>
     private const int DefaultDoubleTapIntervalMs = 350;
 
+    /// <summary>
+    /// 仮想キーコード: Shift。
+    /// </summary>
+    private const int VkShift = 0x10;
+
     #endregion
 
     #region フィールド
@@ -46,6 +51,12 @@ public partial class App : Application
     /// ランチャー本体ウィンドウ。
     /// </summary>
     private MainWindow? _mainWindow;
+
+    /// <summary>
+    /// デスクトップダブルクリック検知フックサービス。
+    /// </summary>
+    private DesktopDoubleClickHookService? _desktopDoubleClickHookService;
+
 
     /// <summary>
     /// 左右同時押し検知フックサービス。
@@ -113,6 +124,7 @@ public partial class App : Application
         var doubleTapOptions = CreateDefaultDoubleTapOptions();
         var singleKeyOptions = CreateDefaultSingleKeyOptions();
 
+        InitializeDesktopDoubleClickHook();
         InitializeChordHook(chordOptions);
         InitializeDoubleTapHook(doubleTapOptions);
         InitializeSingleKeyHook(singleKeyOptions);
@@ -124,7 +136,7 @@ public partial class App : Application
     /// <returns>同時押し検知オプション。</returns>
     private static ChordTriggerOptions CreateDefaultChordOptions()
     {
-        var modifiers = new[] { VkControl };
+        var modifiers = new[] { VkControl,VkShift };
         return new ChordTriggerOptions(modifiers);
     }
 
@@ -145,6 +157,16 @@ public partial class App : Application
     {
         var virtualKeys = new[] { VkOemAuto, VkOemEnlw };
         return new SingleKeyTriggerOptions(virtualKeys, ScanCodeHankakuZenkaku);
+    }
+
+    /// <summary>
+    /// デスクトップダブルクリックフックを初期化して開始します。
+    /// </summary>
+    private void InitializeDesktopDoubleClickHook()
+    {
+        var service = new DesktopDoubleClickHookService(Dispatcher, ShowLauncherSafe);
+        service.Start();
+        _desktopDoubleClickHookService = service;
     }
 
     /// <summary>
