@@ -34,9 +34,14 @@ public partial class App : Application
     private ChordKeyHookService? _chordKeyHookService;
 
     /// <summary>
-    /// キーダブル入力を検知するサービス。
+    /// キーダブル入力を検知するフックサービス。
     /// </summary>
     private DoubleTapKeyHookService? _doubleTapKeyHookService;
+
+    /// <summary>
+    /// 単一キー入力を検知するフックサービス
+    /// </summary>
+    private SingleKeyHookService? _singleKeyHookService;
 
     #endregion
 
@@ -55,6 +60,7 @@ public partial class App : Application
         InitializeDesktopDoubleClickHook();
         InitializeChordKeyHook();
         InitializeDoubleTapHook();
+        InitializeSingleKeyHook();
     }
 
     /// <summary>
@@ -67,7 +73,7 @@ public partial class App : Application
         DisposeTrayIcon();
         DisposeChordKeyHook();
         DisposeDoubleTapHook();
-        
+        DisposeSingleKeyHook();
         base.OnExit(e);
     }
 
@@ -121,7 +127,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// アプリケーション起動時のフック初期化例です。
+    /// 単一キーの2回連続入力によるランチャー呼び出しフックを初期化して開始します。
     /// </summary>
     private void InitializeDoubleTapHook()
     {
@@ -133,6 +139,18 @@ public partial class App : Application
             maxIntervalMs: 350);
 
         _doubleTapKeyHookService.Start();
+    }
+
+    /// <summary>
+    /// 単一キー（全角/半角）フックを初期化して開始します。
+    /// </summary>
+    private void InitializeSingleKeyHook()
+    {
+        _singleKeyHookService = new SingleKeyHookService(
+            Dispatcher,
+            () => _mainWindow?.ShowLauncher());
+
+        _singleKeyHookService.Start();
     }
 
     /// <summary>
@@ -186,15 +204,23 @@ public partial class App : Application
 
 
     /// <summary>
-    /// アプリケーション終了時のフック解放例です。
+    /// 単一キーの2回連続入力によるランチャー呼び出しフックを破棄する。
     /// </summary>
     private void DisposeDoubleTapHook()
     {
         _doubleTapKeyHookService?.Dispose();
         _doubleTapKeyHookService = null;
     }
-
     
+    /// <summary>
+    /// 単一キー（全角/半角）フックを破棄する。
+    /// </summary>
+    private void DisposeSingleKeyHook()
+    {
+        _singleKeyHookService?.Dispose();
+        _singleKeyHookService = null;
+    }
+
 
 
     /// <summary>
