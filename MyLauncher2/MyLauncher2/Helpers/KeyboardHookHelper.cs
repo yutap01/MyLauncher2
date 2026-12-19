@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace MyLauncher2.Services;
+namespace MyLauncher2.Helpers;
 
 /// <summary>
 /// 低レベルキーボードフックの構造体読み取りと修飾キー正規化を支援するヘルパーです。

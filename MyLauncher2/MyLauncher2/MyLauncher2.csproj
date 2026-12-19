@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <Resource Include="Resources\**\*.ico;Resources\**\*.png" />
+    <Folder Include="Resources\" />
+    <Folder Include="ViewModels\" />
+    <Folder Include="Views\" />
   </ItemGroup>
 
 </Project>
