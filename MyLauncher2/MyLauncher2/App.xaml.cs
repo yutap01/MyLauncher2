@@ -1,45 +1,64 @@
-﻿using System.Windows;
-using MyLauncher2.Services;
+﻿using MyLauncher2.Services;
 using MyLauncher2.Views;
+using System;
+using System.Windows;
 using Application = System.Windows.Application;
-using MessageBox = System.Windows.MessageBox;
 
 namespace MyLauncher2;
 
 /// <summary>
-/// アプリケーション全体のライフサイクル、タスクトレイ常駐、および入力トリガーを管理するクラス。
+/// アプリケーションのエントリポイントおよび常駐フックのライフサイクルを管理します。
 /// </summary>
 public partial class App : Application
 {
+    #region 定数
+
+    /// <summary>
+    /// 仮想キーコード: Ctrl。
+    /// </summary>
+    private const int VkControl = 0x11;
+
+    /// <summary>
+    /// 仮想キーコード: OEM_AUTO（全角/半角キー系）。
+    /// </summary>
+    private const uint VkOemAuto = 0xF3;
+
+    /// <summary>
+    /// 仮想キーコード: OEM_ENLW（全角/半角キー系）。
+    /// </summary>
+    private const uint VkOemEnlw = 0xF4;
+
+    /// <summary>
+    /// スキャンコード: 全角/半角キー。
+    /// </summary>
+    private const uint ScanCodeHankakuZenkaku = 0x29;
+
+    /// <summary>
+    /// 連打検知の既定最大間隔（ミリ秒）。
+    /// </summary>
+    private const int DefaultDoubleTapIntervalMs = 350;
+
+    #endregion
+
     #region フィールド
 
     /// <summary>
-    /// 常駐するメインランチャーウィンドウ。
+    /// ランチャー本体ウィンドウ。
     /// </summary>
     private MainWindow? _mainWindow;
 
     /// <summary>
-    /// タスクトレイアイコンを管理するサービス。
-    /// </summary>
-    private TrayIconService? _trayIconService;
-
-    /// <summary>
-    /// デスクトップ上の空き背景での左ダブルクリックを検知するフックサービス。
-    /// </summary>
-    private DesktopDoubleClickHookService? _desktopDoubleClickHook;
-
-    /// <summary>
-    /// 左右同時押し（左右Shift／左右Ctrl／左右Alt）を検知するフックサービス。
+    /// 左右同時押し検知フックサービス。
     /// </summary>
     private ChordKeyHookService? _chordKeyHookService;
 
     /// <summary>
-    /// キーダブル入力を検知するフックサービス。
+    /// キー連打検知フックサービス。
     /// </summary>
     private DoubleTapKeyHookService? _doubleTapKeyHookService;
 
     /// <summary>
-    /// 単一キー入力を検知するフックサービス
+    /// 単一キー検知フックサービス。
     /// </summary>
     private SingleKeyHookService? _singleKeyHookService;
 
@@ -48,7 +67,7 @@ public partial class App : Application
     #region イベントハンドラ
 
     /// <summary>
-    /// アプリケーション起動時の初期化処理を行う。
+    /// アプリケーション起動時の初期化処理を行います。
     /// </summary>
     /// <param name="e">スタートアップイベント引数。</param>
     protected override void OnStartup(StartupEventArgs e)
@@ -56,24 +75,18 @@ public partial class App : Application
         base.OnStartup(e);
 
         InitializeMainWindow();
-        InitializeTrayIcon();
-        InitializeDesktopDoubleClickHook();
-        InitializeChordKeyHook();
-        InitializeDoubleTapHook();
-        InitializeSingleKeyHook();
+        InitializeTriggerHooks();
     }
 
     /// <summary>
-    /// アプリケーション終了時の後始末を行う。
+    /// アプリケーション終了時の解放処理を行います。
     /// </summary>
     /// <param name="e">終了イベント引数。</param>
     protected override void OnExit(ExitEventArgs e)
     {
-        DisposeInputHooks();
-        DisposeTrayIcon();
-        DisposeChordKeyHook();
-        DisposeDoubleTapHook();
-        DisposeSingleKeyHook();
+        DisposeTriggerHooks();
+        ShutdownMainWindow();
+
         base.OnExit(e);
     }
 
@@ -82,187 +95,137 @@ public partial class App : Application
     #region メソッド
 
     /// <summary>
-    /// メインウィンドウを生成し、起動時プリウォームを実行する。
+    /// <see cref="MainWindow"/> を生成して事前ウォームアップを行います。
     /// </summary>
     private void InitializeMainWindow()
     {
-        var mainWindow = new MainWindow();
-        mainWindow.WarmUp();
-        _mainWindow = mainWindow;
+        var window = new MainWindow();
+        window.WarmUp();
+        _mainWindow = window;
     }
 
     /// <summary>
-    /// タスクトレイアイコンを初期化して常駐を開始する。
+    /// 外部指定のトリガー設定から各フックサービスを初期化して開始します。
     /// </summary>
-    private void InitializeTrayIcon()
+    private void InitializeTriggerHooks()
     {
-        // コンストラクタ内で NotifyIcon.Visible = true になるため追加の開始呼び出しは不要
-        _trayIconService = new TrayIconService(
-            onShowRequested: ShowLauncherWindow,
-            onSettingsRequested: ShowSettingsWindow,
-            onExitRequested: RequestExit);
+        var chordOptions = CreateDefaultChordOptions();
+        var doubleTapOptions = CreateDefaultDoubleTapOptions();
+        var singleKeyOptions = CreateDefaultSingleKeyOptions();
+
+        InitializeChordHook(chordOptions);
+        InitializeDoubleTapHook(doubleTapOptions);
+        InitializeSingleKeyHook(singleKeyOptions);
     }
 
     /// <summary>
-    /// デスクトップダブルクリックによるランチャー呼び出しフックを開始する。
+    /// 左右同時押しの既定オプションを生成します。
     /// </summary>
-    private void InitializeDesktopDoubleClickHook()
+    /// <returns>同時押し検知オプション。</returns>
+    private static ChordTriggerOptions CreateDefaultChordOptions()
     {
-        var hook = new DesktopDoubleClickHookService(Dispatcher, OnTriggerRequested);
-        hook.Start();
-        _desktopDoubleClickHook = hook;
+        var modifiers = new[] { VkControl };
+        return new ChordTriggerOptions(modifiers);
     }
 
     /// <summary>
-    /// 左右同時押しによるランチャー呼び出しフックを開始する。
+    /// キー連打の既定オプションを生成します。
     /// </summary>
-    private void InitializeChordKeyHook()
+    /// <returns>連打検知オプション。</returns>
+    private static DoubleTapTriggerOptions CreateDefaultDoubleTapOptions()
     {
-        var hook = new ChordKeyHookService(
-            Dispatcher,
-            OnTriggerRequested,
-            ChordKeyHookService.ChordPairKind.Shift);
-        hook.Start();
-        _chordKeyHookService = hook;
+        return new DoubleTapTriggerOptions(VkControl, DefaultDoubleTapIntervalMs);
     }
 
     /// <summary>
-    /// 単一キーの2回連続入力によるランチャー呼び出しフックを初期化して開始します。
+    /// 単一キー（全角/半角）の既定オプションを生成します。
     /// </summary>
-    private void InitializeDoubleTapHook()
+    /// <returns>単一キー検知オプション。</returns>
+    private static SingleKeyTriggerOptions CreateDefaultSingleKeyOptions()
     {
-        // 例: Ctrl キー（0x11）を 350ms 以内に2回押しで起動
-        _doubleTapKeyHookService = new DoubleTapKeyHookService(
-            Dispatcher,
-            () => _mainWindow?.ShowLauncher(),
-            targetVirtualKey: 0x11,
-            maxIntervalMs: 350);
-
-        _doubleTapKeyHookService.Start();
+        var virtualKeys = new[] { VkOemAuto, VkOemEnlw };
+        return new SingleKeyTriggerOptions(virtualKeys, ScanCodeHankakuZenkaku);
     }
 
     /// <summary>
-    /// 単一キー（全角/半角）フックを初期化して開始します。
+    /// 左右同時押しフックを初期化して開始します。
     /// </summary>
-    private void InitializeSingleKeyHook()
+    /// <param name="options">同時押し検知オプション。</param>
+    private void InitializeChordHook(ChordTriggerOptions options)
     {
-        _singleKeyHookService = new SingleKeyHookService(
-            Dispatcher,
-            () => _mainWindow?.ShowLauncher());
-
-        _singleKeyHookService.Start();
+        var service = new ChordKeyHookService(Dispatcher, options, ShowLauncherSafe);
+        service.Start();
+        _chordKeyHookService = service;
     }
 
     /// <summary>
-    /// 入力トリガー検知時に、非表示状態であればランチャーを表示する。
+    /// キー連打フックを初期化して開始します。
     /// </summary>
-    private void OnTriggerRequested()
+    /// <param name="options">連打検知オプション。</param>
+    private void InitializeDoubleTapHook(DoubleTapTriggerOptions options)
     {
-        if (_mainWindow is { IsVisible: false })
-        {
-            _mainWindow.ShowLauncher();
-        }
+        var service = new DoubleTapKeyHookService(Dispatcher, options, ShowLauncherSafe);
+        service.Start();
+        _doubleTapKeyHookService = service;
     }
 
     /// <summary>
-    /// 登録済みの入力フックをすべて安全に破棄する。
+    /// 単一キーフックを初期化して開始します。
     /// </summary>
-    private void DisposeInputHooks()
+    /// <param name="options">単一キー検知オプション。</param>
+    private void InitializeSingleKeyHook(SingleKeyTriggerOptions options)
     {
-        if (_desktopDoubleClickHook != null)
-        {
-            _desktopDoubleClickHook.Dispose();
-            _desktopDoubleClickHook = null;
-        }
-
-        if (_chordKeyHookService != null)
-        {
-            _chordKeyHookService.Dispose();
-            _chordKeyHookService = null;
-        }
+        var service = new SingleKeyHookService(Dispatcher, options, ShowLauncherSafe);
+        service.Start();
+        _singleKeyHookService = service;
     }
 
     /// <summary>
-    /// タスクトレイアイコンを破棄する。
+    /// 実行中の各フックへ新しいトリガーオプションを反映します。
     /// </summary>
-    private void DisposeTrayIcon()
+    /// <param name="chordOptions">同時押し検知オプション。</param>
+    /// <param name="doubleTapOptions">連打検知オプション。</param>
+    /// <param name="singleKeyOptions">単一キー検知オプション。</param>
+    public void ApplyTriggerOptions(
+        ChordTriggerOptions chordOptions,
+        DoubleTapTriggerOptions doubleTapOptions,
+        SingleKeyTriggerOptions singleKeyOptions)
     {
-        if (_trayIconService == null)
-        {
-            return;
-        }
-
-        _trayIconService.Dispose();
-        _trayIconService = null;
+        _chordKeyHookService?.UpdateOptions(chordOptions);
+        _doubleTapKeyHookService?.UpdateOptions(doubleTapOptions);
+        _singleKeyHookService?.UpdateOptions(singleKeyOptions);
     }
 
-    private void DisposeChordKeyHook()
+    /// <summary>
+    /// 登録済みの全フックを解除して破棄します。
+    /// </summary>
+    private void DisposeTriggerHooks()
     {
+        _singleKeyHookService?.Dispose();
+        _singleKeyHookService = null;
+
+        _doubleTapKeyHookService?.Dispose();
+        _doubleTapKeyHookService = null;
+
         _chordKeyHookService?.Dispose();
         _chordKeyHookService = null;
     }
 
-
     /// <summary>
-    /// 単一キーの2回連続入力によるランチャー呼び出しフックを破棄する。
+    /// 終了時のウィンドウ後始末を行います。
     /// </summary>
-    private void DisposeDoubleTapHook()
-    {
-        _doubleTapKeyHookService?.Dispose();
-        _doubleTapKeyHookService = null;
-    }
-    
-    /// <summary>
-    /// 単一キー（全角/半角）フックを破棄する。
-    /// </summary>
-    private void DisposeSingleKeyHook()
-    {
-        _singleKeyHookService?.Dispose();
-        _singleKeyHookService = null;
-    }
-
-
-
-    /// <summary>
-    /// メインランチャーウィンドウを表示する。
-    /// </summary>
-    private void ShowLauncherWindow()
-    {
-        _mainWindow?.ShowLauncher();
-    }
-
-    /// <summary>
-    /// 非アクティブ化抑止を伴って設定ダイアログを表示する。
-    /// </summary>
-    private void ShowSettingsWindow()
-    {
-        if (_mainWindow == null)
-        {
-            return;
-        }
-
-        _mainWindow.SuppressHideOnDeactivate(true);
-        try
-        {
-            // 仮ダイアログ（本実装時に設定ウィンドウへ差し替え）
-            MessageBox.Show("設定画面は準備中です。", "MyLauncher2", MessageBoxButton.OK, MessageBoxImage.Information);
-
-
-        } finally
-        {
-            _mainWindow.SuppressHideOnDeactivate(false);
-        }
-    }
-
-    /// <summary>
-    /// ウィンドウのクローズを許可してアプリケーションを終了する。
-    /// </summary>
-    private void RequestExit()
+    private void ShutdownMainWindow()
     {
         _mainWindow?.PrepareForShutdown();
-        DisposeInputHooks();
-        DisposeTrayIcon();
-        Shutdown();
+        _mainWindow = null;
+    }
+
+    /// <summary>
+    /// ランチャーを安全に表示します。
+    /// </summary>
+    private void ShowLauncherSafe()
+    {
+        _mainWindow?.ShowLauncher();
     }
 
     #endregion
