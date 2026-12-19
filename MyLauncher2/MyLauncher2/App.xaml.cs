@@ -33,6 +33,11 @@ public partial class App : Application
     /// </summary>
     private ChordKeyHookService? _chordKeyHookService;
 
+    /// <summary>
+    /// キーダブル入力を検知するサービス。
+    /// </summary>
+    private DoubleTapKeyHookService? _doubleTapKeyHookService;
+
     #endregion
 
     #region イベントハンドラ
@@ -49,6 +54,7 @@ public partial class App : Application
         InitializeTrayIcon();
         InitializeDesktopDoubleClickHook();
         InitializeChordKeyHook();
+        InitializeDoubleTapHook();
     }
 
     /// <summary>
@@ -59,7 +65,9 @@ public partial class App : Application
     {
         DisposeInputHooks();
         DisposeTrayIcon();
-
+        DisposeChordKeyHook();
+        DisposeDoubleTapHook();
+        
         base.OnExit(e);
     }
 
@@ -113,6 +121,21 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// アプリケーション起動時のフック初期化例です。
+    /// </summary>
+    private void InitializeDoubleTapHook()
+    {
+        // 例: Ctrl キー（0x11）を 350ms 以内に2回押しで起動
+        _doubleTapKeyHookService = new DoubleTapKeyHookService(
+            Dispatcher,
+            () => _mainWindow?.ShowLauncher(),
+            targetVirtualKey: 0x11,
+            maxIntervalMs: 350);
+
+        _doubleTapKeyHookService.Start();
+    }
+
+    /// <summary>
     /// 入力トリガー検知時に、非表示状態であればランチャーを表示する。
     /// </summary>
     private void OnTriggerRequested()
@@ -155,6 +178,25 @@ public partial class App : Application
         _trayIconService = null;
     }
 
+    private void DisposeChordKeyHook()
+    {
+        _chordKeyHookService?.Dispose();
+        _chordKeyHookService = null;
+    }
+
+
+    /// <summary>
+    /// アプリケーション終了時のフック解放例です。
+    /// </summary>
+    private void DisposeDoubleTapHook()
+    {
+        _doubleTapKeyHookService?.Dispose();
+        _doubleTapKeyHookService = null;
+    }
+
+    
+
+
     /// <summary>
     /// メインランチャーウィンドウを表示する。
     /// </summary>
@@ -178,6 +220,8 @@ public partial class App : Application
         {
             // 仮ダイアログ（本実装時に設定ウィンドウへ差し替え）
             MessageBox.Show("設定画面は準備中です。", "MyLauncher2", MessageBoxButton.OK, MessageBoxImage.Information);
+
+
         } finally
         {
             _mainWindow.SuppressHideOnDeactivate(false);
