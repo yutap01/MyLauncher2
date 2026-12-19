@@ -1,63 +1,42 @@
-﻿// MainWindow.xaml.cs
-using System.ComponentModel;
+﻿using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Forms;
-using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
 
-namespace MyLauncher2;
+namespace MyLauncher2.Views;
 
 /// <summary>
-/// 常駐ランチャーのメインウィンドウ。破棄せずに表示・非表示を切り替える。
+/// 常駐型ランチャーのメインウィンドウ。
+/// 破棄せず表示・非表示を切り替え、起動時プリウォームとアクティブモニター中央配置を行う。
 /// </summary>
 public partial class MainWindow : Window
 {
     #region 定数
 
     /// <summary>
-    /// ウィンドウの初期表示幅（DIP）。
+    /// プリウォーム時に画面外へ退避させる座標オフセット。
     /// </summary>
-    private const double DefaultWidth = 720;
+    private const double WarmUpOffscreenOffset = -10000.0;
 
     /// <summary>
-    /// ウィンドウの初期表示高さ（DIP）。
+    /// 現在のカーソル位置に最も近いモニターを取得するフラグ。
     /// </summary>
-    private const double DefaultHeight = 480;
-
-    /// <summary>
-    /// 標準DPI（96 DPI）。
-    /// </summary>
-    private const double StandardDpi = 96.0;
-
-    /// <summary>
-    /// 表示直後に非アクティブ化による非表示を無視する猶予時間（ミリ秒）。
-    /// </summary>
-    private const int DeactivateGraceMilliseconds = 150;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
 
     #endregion
 
     #region フィールド
 
     /// <summary>
-    /// アプリ終了に伴う本当のクローズを許可するかどうかを示すフラグ。
+    /// アプリケーション終了時にウィンドウのクローズを許可するフラグ。
     /// </summary>
     private bool _allowClose;
-
-    /// <summary>
-    /// 起動時プリウォームが完了しているかどうかを示すフラグ。
-    /// </summary>
-    private bool _isWarmedUp;
 
     /// <summary>
     /// 非アクティブ化時の自動非表示を一時抑止するフラグ。
     /// </summary>
     private bool _suppressHideOnDeactivate;
-
-    /// <summary>
-    /// 直近でウィンドウを表示した時刻。
-    /// </summary>
-    private DateTime _lastShownUtc = DateTime.MinValue;
 
     #endregion
 
@@ -69,186 +48,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ConfigureWindowDefaults();
-    }
-
-    #endregion
-
-    #region プロパティ
-
-    /// <summary>
-    /// ウィンドウが実際の終了処理（Close）を許可されているかどうかを取得する。
-    /// </summary>
-    public bool AllowClose => _allowClose;
-
-    #endregion
-
-    #region メソッド
-
-    /// <summary>
-    /// 起動時に一度描画とレイアウトを確定させ、次回表示の遅延を抑える。
-    /// </summary>
-    public void WarmUp()
-    {
-        if (_isWarmedUp)
-        {
-            return;
-        }
-
-        var previousOpacity = Opacity;
-        var previousShowActivated = ShowActivated;
-
-        Opacity = 0;
-        ShowActivated = false;
-        PositionAtActiveScreenCenter();
-
-        Show();
-        Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
-        Hide();
-
-        ShowActivated = previousShowActivated;
-        Opacity = previousOpacity;
-        _isWarmedUp = true;
-    }
-
-    /// <summary>
-    /// ランチャーをカーソルのあるモニターの作業領域中央へ配置し、最前面で表示する。
-    /// </summary>
-    public void ShowLauncher()
-    {
-        PositionAtActiveScreenCenter();
-        _lastShownUtc = DateTime.UtcNow;
-
-        if (!IsVisible)
-        {
-            Show();
-        }
-
-        if (WindowState == WindowState.Minimized)
-        {
-            WindowState = WindowState.Normal;
-        }
-
-        Topmost = true;
-        Activate();
-        FocusSearchBoxIfAvailable();
-    }
-
-    /// <summary>
-    /// ランチャーを破棄せずタスクトレイへ隠す。
-    /// </summary>
-    public void HideLauncher()
-    {
-        if (IsVisible)
-        {
-            Hide();
-        }
-    }
-
-    /// <summary>
-    /// 非アクティブ化（<see cref="Window.Deactivated"/>）による自動非表示の抑止状態を設定する。
-    /// </summary>
-    /// <param name="suppress">抑止する場合は <c>true</c>、解除する場合は <c>false</c>。</param>
-    public void SuppressHideOnDeactivate(bool suppress)
-    {
-        _suppressHideOnDeactivate = suppress;
-    }
-
-    /// <summary>
-    /// アプリケーション終了時にウィンドウの破棄を許可する。
-    /// </summary>
-    public void PrepareForShutdown()
-    {
-        _allowClose = true;
-    }
-
-    /// <summary>
-    /// ウィンドウの既定サイズと基本挙動を設定する。
-    /// </summary>
-    private void ConfigureWindowDefaults()
-    {
-        Width = DefaultWidth;
-        Height = DefaultHeight;
-        ShowInTaskbar = false;
-        WindowStartupLocation = WindowStartupLocation.Manual;
-        Topmost = true;
-    }
-
-    /// <summary>
-    /// 検索入力ボックスが存在する場合にフォーカスを移す。
-    /// </summary>
-    private void FocusSearchBoxIfAvailable()
-    {
-        if (FindName("SearchTextBox") is System.Windows.Controls.TextBox searchBox)
-        {
-            searchBox.Focus();
-            Keyboard.Focus(searchBox);
-        }
-    }
-
-    /// <summary>
-    /// 入力ボックスにフォーカスがあるかどうかを判定する。
-    /// </summary>
-    /// <returns>入力ボックスがフォーカス中の場合は <c>true</c>。</returns>
-    private bool IsSearchBoxFocused()
-    {
-        if (FindName("SearchTextBox") is not System.Windows.Controls.TextBox searchBox)
-        {
-            return false;
-        }
-
-        return searchBox.IsKeyboardFocusWithin || searchBox.IsFocused;
-    }
-
-    /// <summary>
-    /// 表示直後の猶予期間中かどうかを判定する。
-    /// </summary>
-    /// <returns>猶予期間内の場合は <c>true</c>。</returns>
-    private bool IsWithinDeactivateGracePeriod()
-    {
-        return (DateTime.UtcNow - _lastShownUtc).TotalMilliseconds < DeactivateGraceMilliseconds;
-    }
-
-    /// <summary>
-    /// カーソル位置のモニターの作業領域中央へウィンドウ座標を移動する。
-    /// </summary>
-    private void PositionAtActiveScreenCenter()
-    {
-        var cursorPosition = System.Windows.Forms.Control.MousePosition;
-        var screen = Screen.FromPoint(cursorPosition);
-        var dpiScale = GetDpiScale();
-
-        var workLeft = screen.WorkingArea.Left / dpiScale.DpiScaleX;
-        var workTop = screen.WorkingArea.Top / dpiScale.DpiScaleY;
-        var workWidth = screen.WorkingArea.Width / dpiScale.DpiScaleX;
-        var workHeight = screen.WorkingArea.Height / dpiScale.DpiScaleY;
-
-        var targetWidth = ActualWidth > 0 ? ActualWidth : Width;
-        var targetHeight = ActualHeight > 0 ? ActualHeight : Height;
-
-        Left = workLeft + (workWidth - targetWidth) / 2.0;
-        Top = workTop + (workHeight - targetHeight) / 2.0;
-    }
-
-    /// <summary>
-    /// 現在のウィンドウに適用されているDPIスケールを取得する。
-    /// </summary>
-    /// <returns>X/Y方向のDPIスケール情報。</returns>
-    private DpiScale GetDpiScale()
-    {
-        var source = PresentationSource.FromVisual(this);
-        if (source?.CompositionTarget is not null)
-        {
-            var matrix = source.CompositionTarget.TransformToDevice;
-            var scaleX = matrix.M11 > 0 ? matrix.M11 : 1.0;
-            var scaleY = matrix.M22 > 0 ? matrix.M22 : 1.0;
-            return new DpiScale(scaleX, scaleY);
-        }
-
-        var dpi = VisualTreeHelper.GetDpi(this);
-        return new DpiScale(
-            dpi.DpiScaleX > 0 ? dpi.DpiScaleX : StandardDpi / StandardDpi,
-            dpi.DpiScaleY > 0 ? dpi.DpiScaleY : StandardDpi / StandardDpi);
     }
 
     #endregion
@@ -256,58 +55,238 @@ public partial class MainWindow : Window
     #region イベントハンドラ
 
     /// <summary>
-    /// ウィンドウ内のキー押下を処理し、Esc／Spaceでの非表示を制御する。
+    /// ウィンドウのクローズ要求を捕捉し、常駐中は破棄せず非表示へ切り替える。
     /// </summary>
-    /// <param name="e">キーイベント引数。</param>
-    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    /// <param name="e">キャンセル可能なイベント引数。</param>
+    protected override void OnClosing(CancelEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (!_allowClose)
         {
-            e.Handled = true;
-            HideLauncher();
+            e.Cancel = true;
+            Hide();
             return;
         }
 
-        if (e.Key == Key.Space && !IsSearchBoxFocused())
-        {
-            e.Handled = true;
-            HideLauncher();
-            return;
-        }
-
-        base.OnPreviewKeyDown(e);
+        base.OnClosing(e);
     }
 
     /// <summary>
-    /// ウィンドウが非アクティブ化された際、条件を満たせば非表示にする。
+    /// 非アクティブ化時に抑止フラグが立っていなければランチャーを隠す。
     /// </summary>
     /// <param name="e">イベント引数。</param>
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
 
-        if (_suppressHideOnDeactivate || IsWithinDeactivateGracePeriod())
+        if (!_suppressHideOnDeactivate && IsVisible)
         {
-            return;
+            Hide();
         }
+    }
 
-        HideLauncher();
+    #endregion
+
+    #region メソッド
+
+    /// <summary>
+    /// 起動時に不可視状態でレイアウトとビジュアルを初期化し、初回表示のちらつきを防ぐ。
+    /// </summary>
+    public void WarmUp()
+    {
+        var previousShowInTaskbar = ShowInTaskbar;
+        var previousOpacity = Opacity;
+        var previousLeft = Left;
+        var previousTop = Top;
+
+        try
+        {
+            // タスクバー・視覚の両面で映り込まないよう画面外へ退避してから初期化する
+            ShowInTaskbar = false;
+            Opacity = 0.0;
+            Left = WarmUpOffscreenOffset;
+            Top = WarmUpOffscreenOffset;
+
+            Show();
+            UpdateLayout();
+            Hide();
+        } finally
+        {
+            // 次回表示時に備えて位置・不透明度・タスクバー表示設定を復元する
+            Left = previousLeft;
+            Top = previousTop;
+            Opacity = previousOpacity > 0.0 ? previousOpacity : 1.0;
+            ShowInTaskbar = previousShowInTaskbar;
+        }
     }
 
     /// <summary>
-    /// ウィンドウが閉じられようとした際、終了許可がなければ非表示に切り替える。
+    /// アクティブモニターの作業領域中央にランチャーを表示する。
     /// </summary>
-    /// <param name="e">キャンセル可能な閉じるイベント引数。</param>
-    protected override void OnClosing(CancelEventArgs e)
+    public void ShowLauncher()
     {
-        if (!_allowClose)
+        Opacity = 1.0;
+
+        if (!IsVisible)
         {
-            e.Cancel = true;
-            HideLauncher();
+            Show();
+        }
+
+        PositionAtActiveScreenCenter();
+        Activate();
+    }
+
+    /// <summary>
+    /// 非アクティブ化時の自動非表示を一時的に切り替える。
+    /// </summary>
+    /// <param name="suppress">抑止する場合は true。</param>
+    public void SuppressHideOnDeactivate(bool suppress)
+    {
+        _suppressHideOnDeactivate = suppress;
+    }
+
+    /// <summary>
+    /// シャットダウン時にウィンドウを閉じられる状態へ遷移させる。
+    /// </summary>
+    public void PrepareForShutdown()
+    {
+        _allowClose = true;
+    }
+
+    /// <summary>
+    /// マウスカーソルが存在するモニターの作業領域中央にウィンドウを配置する。
+    /// </summary>
+    private void PositionAtActiveScreenCenter()
+    {
+        var cursorPoint = GetCursorPositionSafe();
+        var monitorHandle = MonitorFromPoint(cursorPoint, MONITOR_DEFAULTTONEAREST);
+        var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+
+        if (!GetMonitorInfo(monitorHandle, ref monitorInfo))
+        {
+            // モニター情報取得に失敗した場合はプライマリ画面中央へフォールバックする
+            Left = (SystemParameters.WorkArea.Width - ActualWidthOrDefault()) / 2.0;
+            Top = (SystemParameters.WorkArea.Height - ActualHeightOrDefault()) / 2.0;
             return;
         }
 
-        base.OnClosing(e);
+        var dpiScale = GetDpiScale();
+        var workArea = monitorInfo.rcWork;
+        var workWidthDip = (workArea.Right - workArea.Left) / dpiScale.DpiScaleX;
+        var workHeightDip = (workArea.Bottom - workArea.Top) / dpiScale.DpiScaleY;
+        var workLeftDip = workArea.Left / dpiScale.DpiScaleX;
+        var workTopDip = workArea.Top / dpiScale.DpiScaleY;
+
+        Left = workLeftDip + (workWidthDip - ActualWidthOrDefault()) / 2.0;
+        Top = workTopDip + (workHeightDip - ActualHeightOrDefault()) / 2.0;
+    }
+
+    /// <summary>
+    /// 現在のスクリーン座標上のマウスカーソル位置を取得する。
+    /// </summary>
+    /// <returns>カーソル座標。</returns>
+    private static POINT GetCursorPositionSafe()
+    {
+        return GetCursorPos(out var pt) ? pt : default;
+    }
+
+    /// <summary>
+    /// ウィンドウの DPI スケールを取得する。
+    /// </summary>
+    /// <returns>X/Y 方向の DPI スケール情報。</returns>
+    private DpiScale GetDpiScale()
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget != null)
+        {
+            var matrix = source.CompositionTarget.TransformToDevice;
+            return new DpiScale(matrix.M11, matrix.M22);
+        }
+
+        return VisualTreeHelper.GetDpi(this);
+    }
+
+    /// <summary>
+    /// 確定済みの幅（未確定時は設計幅）を取得する。
+    /// </summary>
+    /// <returns>DIP 単位のウィンドウ幅。</returns>
+    private double ActualWidthOrDefault()
+    {
+        return ActualWidth > 0 ? ActualWidth : Width;
+    }
+
+    /// <summary>
+    /// 確定済みの高さ（未確定時は設計高）を取得する。
+    /// </summary>
+    /// <returns>DIP 単位のウィンドウ高。</returns>
+    private double ActualHeightOrDefault()
+    {
+        return ActualHeight > 0 ? ActualHeight : Height;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    #endregion
+
+    #region 内部クラス
+
+    /// <summary>
+    /// Win32 スクリーン座標構造体。
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        /// <summary>X座標。</summary>
+        public int X;
+
+        /// <summary>Y座標。</summary>
+        public int Y;
+    }
+
+    /// <summary>
+    /// Win32 矩形構造体。
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        /// <summary>左端座標。</summary>
+        public int Left;
+
+        /// <summary>上端座標。</summary>
+        public int Top;
+
+        /// <summary>右端座標。</summary>
+        public int Right;
+
+        /// <summary>下端座標。</summary>
+        public int Bottom;
+    }
+
+    /// <summary>
+    /// モニター情報構造体。
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MONITORINFO
+    {
+        /// <summary>構造体サイズ。</summary>
+        public int cbSize;
+
+        /// <summary>モニター全体領域。</summary>
+        public RECT rcMonitor;
+
+        /// <summary>タスクバー等を除いた作業領域。</summary>
+        public RECT rcWork;
+
+        /// <summary>モニターフラグ。</summary>
+        public uint dwFlags;
     }
 
     #endregion

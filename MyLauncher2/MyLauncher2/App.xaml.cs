@@ -1,30 +1,22 @@
-﻿// App.xaml.cs
-using System.Windows;
+﻿using System.Windows;
 using MyLauncher2.Services;
-using WpfApplication = System.Windows.Application;
+using MyLauncher2.Views;
+using Application = System.Windows.Application;
+using MessageBox = System.Windows.MessageBox;
 
 namespace MyLauncher2;
 
 /// <summary>
-/// アプリケーション全体のライフサイクルと常駐サービスを管理するクラス。
+/// アプリケーション全体のライフサイクル、タスクトレイ常駐、および入力トリガーを管理するクラス。
 /// </summary>
-public partial class App : WpfApplication
+public partial class App : Application
 {
-    #region 定数
-
-    /// <summary>
-    /// 設定画面未実装時に表示するダイアログのタイトル。
-    /// </summary>
-    private const string SettingsPlaceholderTitle = "MyLauncher 2";
-
-    /// <summary>
-    /// 設定画面未実装時に表示するメッセージ。
-    /// </summary>
-    private const string SettingsPlaceholderMessage = "設定画面はこれから実装します。";
-
-    #endregion
-
     #region フィールド
+
+    /// <summary>
+    /// 常駐するメインランチャーウィンドウ。
+    /// </summary>
+    private MainWindow? _mainWindow;
 
     /// <summary>
     /// タスクトレイアイコンを管理するサービス。
@@ -32,62 +24,59 @@ public partial class App : WpfApplication
     private TrayIconService? _trayIconService;
 
     /// <summary>
-    /// アプリ終了処理が多重実行されないようにするフラグ。
+    /// デスクトップ上の空き背景での左ダブルクリックを検知するフックサービス。
     /// </summary>
-    private bool _isExiting;
+    private DesktopDoubleClickHookService? _desktopDoubleClickHook;
 
     #endregion
 
-    #region コンストラクタ
+    #region イベントハンドラ
 
     /// <summary>
-    /// <see cref="App"/> の新しいインスタンスを初期化する。
+    /// アプリケーション起動時の初期化処理を行う。
     /// </summary>
-    public App()
+    /// <param name="e">スタートアップイベント引数。</param>
+    protected override void OnStartup(StartupEventArgs e)
     {
+        base.OnStartup(e);
+
+        InitializeMainWindow();
+        InitializeTrayIcon();
+        InitializeDesktopDoubleClickHook();
     }
 
-    #endregion
-
-    #region プロパティ
-
     /// <summary>
-    /// アプリケーションが終了処理中かどうかを取得する。
+    /// アプリケーション終了時の後始末を行う。
     /// </summary>
-    public bool IsExiting => _isExiting;
+    /// <param name="e">終了イベント引数。</param>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        DisposeInputHooks();
+        DisposeTrayIcon();
+
+        base.OnExit(e);
+    }
 
     #endregion
 
     #region メソッド
 
     /// <summary>
-    /// アプリケーション起動時の初期化を行う。
+    /// メインウィンドウを生成し、起動時プリウォームを実行する。
     /// </summary>
-    /// <param name="e">起動イベント引数。</param>
-    protected override void OnStartup(StartupEventArgs e)
+    private void InitializeMainWindow()
     {
-        base.OnStartup(e);
-
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        InitializeTrayIcon();
-        InitializeMainWindow();
+        var mainWindow = new MainWindow();
+        mainWindow.WarmUp();
+        _mainWindow = mainWindow;
     }
 
     /// <summary>
-    /// アプリケーション終了時のリソース解放を行う。
-    /// </summary>
-    /// <param name="e">終了イベント引数。</param>
-    protected override void OnExit(ExitEventArgs e)
-    {
-        DisposeTrayIcon();
-        base.OnExit(e);
-    }
-
-    /// <summary>
-    /// タスクトレイ常駐サービスを初期化する。
+    /// タスクトレイアイコンを初期化して常駐を開始する。
     /// </summary>
     private void InitializeTrayIcon()
     {
+        // コンストラクタ内で NotifyIcon.Visible = true になるため追加の開始呼び出しは不要
         _trayIconService = new TrayIconService(
             onShowRequested: ShowLauncherWindow,
             onSettingsRequested: ShowSettingsWindow,
@@ -95,87 +84,92 @@ public partial class App : WpfApplication
     }
 
     /// <summary>
-    /// メインウィンドウを初期化し、起動時プリウォームを行って待機する。
+    /// デスクトップダブルクリックによるランチャー呼び出しフックを開始する。
     /// </summary>
-    private void InitializeMainWindow()
+    private void InitializeDesktopDoubleClickHook()
     {
-        var mainWindow = new MainWindow();
-        MainWindow = mainWindow;
-        mainWindow.WarmUp();
+        var hook = new DesktopDoubleClickHookService(Dispatcher, OnDesktopDoubleClickRequested);
+        hook.Start();
+        _desktopDoubleClickHook = hook;
     }
 
     /// <summary>
-    /// ランチャーウィンドウを表示して前面化する。
+    /// デスクトップダブルクリック検知時にランチャーを表示する。
     /// </summary>
-    private void ShowLauncherWindow()
+    private void OnDesktopDoubleClickRequested()
     {
-        Dispatcher.Invoke(() =>
+        if (_mainWindow is { IsVisible: false })
         {
-            if (MainWindow is not MainWindow window)
-            {
-                return;
-            }
-
-            window.ShowLauncher();
-        });
+            _mainWindow.ShowLauncher();
+        }
     }
 
     /// <summary>
-    /// 設定画面の表示要求を処理する。
+    /// 登録済みの入力フックを安全に破棄する。
     /// </summary>
-    private void ShowSettingsWindow()
+    private void DisposeInputHooks()
     {
-        Dispatcher.Invoke(() =>
+        if (_desktopDoubleClickHook == null)
         {
-            var window = MainWindow as MainWindow;
-            window?.SuppressHideOnDeactivate(true);
+            return;
+        }
 
-            try
-            {
-                // TODO: 設定画面の実装後に差し替える。
-                System.Windows.MessageBox.Show(
-                    SettingsPlaceholderMessage,
-                    SettingsPlaceholderTitle,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            } finally
-            {
-                window?.SuppressHideOnDeactivate(false);
-            }
-        });
+        _desktopDoubleClickHook.Dispose();
+        _desktopDoubleClickHook = null;
     }
 
     /// <summary>
-    /// タスクトレイから要求されたアプリケーション終了を実行する。
-    /// </summary>
-    private void RequestExit()
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (_isExiting)
-            {
-                return;
-            }
-
-            _isExiting = true;
-
-            if (MainWindow is MainWindow window)
-            {
-                window.PrepareForShutdown();
-            }
-
-            DisposeTrayIcon();
-            Shutdown();
-        });
-    }
-
-    /// <summary>
-    /// タスクトレイサービスを破棄する。
+    /// タスクトレイアイコンを破棄する。
     /// </summary>
     private void DisposeTrayIcon()
     {
-        _trayIconService?.Dispose();
+        if (_trayIconService == null)
+        {
+            return;
+        }
+
+        _trayIconService.Dispose();
         _trayIconService = null;
+    }
+
+    /// <summary>
+    /// メインランチャーウィンドウを表示する。
+    /// </summary>
+    private void ShowLauncherWindow()
+    {
+        _mainWindow?.ShowLauncher();
+    }
+
+    /// <summary>
+    /// 非アクティブ化抑止を伴って設定ダイアログを表示する。
+    /// </summary>
+    private void ShowSettingsWindow()
+    {
+        if (_mainWindow == null)
+        {
+            return;
+        }
+
+        _mainWindow.SuppressHideOnDeactivate(true);
+        try
+        {
+            // 仮ダイアログ（本実装時に設定ウィンドウへ差し替え）
+            MessageBox.Show("設定画面は準備中です。", "MyLauncher2", MessageBoxButton.OK, MessageBoxImage.Information);
+        } finally
+        {
+            _mainWindow.SuppressHideOnDeactivate(false);
+        }
+    }
+
+    /// <summary>
+    /// ウィンドウのクローズを許可してアプリケーションを終了する。
+    /// </summary>
+    private void RequestExit()
+    {
+        _mainWindow?.PrepareForShutdown();
+        DisposeInputHooks();
+        DisposeTrayIcon();
+        Shutdown();
     }
 
     #endregion
