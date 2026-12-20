@@ -1,4 +1,6 @@
-﻿using System;
+﻿// ファイルパス: Services/TriggerStoreService.cs（全文）
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -6,213 +8,186 @@ using MyLauncher2.Models;
 
 namespace MyLauncher2.Services;
 
-/// <summary>
-/// <see cref="ActionTriggerConfig"/> を1世代バックアップ付きで読み書きするストアサービスです。
-/// </summary>
+#region トリガー設定永続化サービス
+
+/// <summary>Triggers.json の読み込み、正規化、アトミック保存、1世代バックアップを管理するサービス。</summary>
 public sealed class TriggerStoreService
 {
-    #region 定数
-
-    // バックアップとアトミック置換に使う拡張子群
-    private const string BackupExtension = ".bak";
-    private const string TempExtension = ".tmp";
-
-    #endregion
-
-    #region フィールド
-
-    // 永続化対象と1世代バックアップのパス
-    private readonly string _filePath;
+    // 保存先パス、排他制御、シリアライズ設定
+    private readonly string _configFilePath;
     private readonly string _backupFilePath;
+    private readonly object _syncRoot = new();
+    private readonly JsonSerializerOptions _jsonOptions;
 
-    // JSON 入出力の共通設定
-    private readonly JsonSerializerOptions _serializerOptions;
-
-    #endregion
-
-    #region コンストラクタ
-
-    /// <summary>
-    /// <see cref="TriggerStoreService"/> の新しいインスタンスを初期化します。
-    /// </summary>
-    /// <param name="filePath">保存先 <c>Triggers.json</c> のパス。</param>
-    public TriggerStoreService(string filePath)
+    /// <summary>既定の保存先（%LocalAppData%\MyLauncher2\Triggers.json）で初期化する。</summary>
+    public TriggerStoreService()
+        : this(GetDefaultConfigPath())
     {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            throw new ArgumentException("保存先パスが指定されていません。", nameof(filePath));
-        }
-
-        // 同一ディレクトリ配下に .bak / .tmp を置くためフルパスへ正規化する
-        _filePath = Path.GetFullPath(filePath);
-        _backupFilePath = _filePath + BackupExtension;
-        _serializerOptions = CreateSerializerOptions();
     }
 
-    #endregion
-
-    #region メソッド
-
-    /// <summary>
-    /// <c>Triggers.json</c> を読み込みます。破損時は1世代バックアップからの復旧を試み、未存在時は既定値を返します。
-    /// </summary>
-    /// <returns>読み込んだ（または既定の）<see cref="ActionTriggerConfig"/>。</returns>
-    public ActionTriggerConfig Load()
+    /// <summary>保存先ファイルパスを指定して初期化する。</summary>
+    /// <param name="configFilePath">Triggers.json のフルパス。</param>
+    public TriggerStoreService(string configFilePath)
     {
-        // 本ファイルが正常なら優先して採用する
-        if (TryLoadFromFile(_filePath, out var primaryConfig))
+        // 主ファイルと 1 世代バックアップパスを確定
+        _configFilePath = configFilePath;
+        _backupFilePath = configFilePath + ".bak";
+
+        // キャメルケースかつ可読性の高い JSON 設定
+        _jsonOptions = new JsonSerializerOptions
         {
-            return primaryConfig;
-        }
-
-        // 破損や欠損時は1世代バックアップからの復旧を試みる
-        if (TryLoadFromFile(_backupFilePath, out var backupConfig))
-        {
-            return backupConfig;
-        }
-
-        // どちらも読めない場合は既定のトリガー設定へフォールバックする
-        return new ActionTriggerConfig();
-    }
-
-    /// <summary>
-    /// 既存 <c>Triggers.json</c> を1世代バックアップへ退避したうえで、<see cref="ActionTriggerConfig"/> をアトミックに保存します。
-    /// </summary>
-    /// <param name="config">保存するトリガー設定。</param>
-    public void Save(ActionTriggerConfig config)
-    {
-        ArgumentNullException.ThrowIfNull(config);
-
-        EnsureDirectoryExists();
-
-        // 一時ファイルへ書き出してから 1 世代退避と差し替えを行う
-        var json = JsonSerializer.Serialize(config, _serializerOptions);
-        var tempFilePath = _filePath + TempExtension;
-
-        WriteAllTextUtf8(tempFilePath, json);
-        RotateBackupIfNeeded();
-        ReplaceWithTempFile(tempFilePath);
-    }
-
-    /// <summary>
-    /// 1世代バックアップから本ファイルへ復元します。
-    /// </summary>
-    /// <returns>復元に成功した場合は <c>true</c>。</returns>
-    public bool TryRestoreFromBackup()
-    {
-        if (!File.Exists(_backupFilePath))
-        {
-            return false;
-        }
-
-        // 壊れたバックアップで本ファイルを上書きしないよう事前検証する
-        if (!TryLoadFromFile(_backupFilePath, out _))
-        {
-            return false;
-        }
-
-        EnsureDirectoryExists();
-        File.Copy(_backupFilePath, _filePath, overwrite: true);
-        return true;
-    }
-
-    /// <summary>
-    /// 保存先ディレクトリが存在しない場合に作成します。
-    /// </summary>
-    private void EnsureDirectoryExists()
-    {
-        var directory = Path.GetDirectoryName(_filePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-    }
-
-    /// <summary>
-    /// 既存の本ファイルを1世代バックアップへ退避します。
-    /// </summary>
-    private void RotateBackupIfNeeded()
-    {
-        if (!File.Exists(_filePath))
-        {
-            return;
-        }
-
-        // 世代数は常に最新 1 世代のみ維持する
-        File.Copy(_filePath, _backupFilePath, overwrite: true);
-    }
-
-    /// <summary>
-    /// 一時ファイルで本ファイルを置き換えます。
-    /// </summary>
-    /// <param name="tempFilePath">一時ファイルパス。</param>
-    private void ReplaceWithTempFile(string tempFilePath)
-    {
-        if (File.Exists(_filePath))
-        {
-            File.Replace(tempFilePath, _filePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
-            return;
-        }
-
-        File.Move(tempFilePath, _filePath);
-    }
-
-    /// <summary>
-    /// 指定ファイルからの JSON 読み込みを試行します。
-    /// </summary>
-    /// <param name="path">対象ファイルパス。</param>
-    /// <param name="config">読み込み成功時の設定。</param>
-    /// <returns>成功した場合は <c>true</c>。</returns>
-    private bool TryLoadFromFile(string path, out ActionTriggerConfig config)
-    {
-        config = new ActionTriggerConfig();
-
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
-        try
-        {
-            // 不完全な JSON や null  deserialization は失敗として扱いフォールバックへ回す
-            var json = File.ReadAllText(path, Encoding.UTF8);
-            var parsed = JsonSerializer.Deserialize<ActionTriggerConfig>(json, _serializerOptions);
-            if (parsed is null)
-            {
-                return false;
-            }
-
-            config = parsed;
-            return true;
-        } catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// UTF-8（BOMなし）でテキストファイルを書き込みます。
-    /// </summary>
-    /// <param name="path">出力先パス。</param>
-    /// <param name="content">書き込む文字列。</param>
-    private static void WriteAllTextUtf8(string path, string content)
-    {
-        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        File.WriteAllText(path, content, encoding);
-    }
-
-    /// <summary>
-    /// JSON シリアライザ用のオプションを生成します。
-    /// </summary>
-    /// <returns>設定済みオプション。</returns>
-    private static JsonSerializerOptions CreateSerializerOptions()
-    {
-        return new JsonSerializerOptions
-        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true,
             WriteIndented = true
         };
     }
 
+    /// <summary>現在の設定ファイルパスを取得する。</summary>
+    public string ConfigFilePath => _configFilePath;
+
+    #region 読み込み・適用
+
+    /// <summary>Triggers.json を読み込む（既存呼び出し側との互換用）。</summary>
+    public ActionTriggerConfig Load()
+    {
+        // App.xaml.cs 側の移行が終わるまでの互換入口
+        return LoadOrCreateDefault();
+    }
+
+    /// <summary>Triggers.json を保存する（既存呼び出し側との互換用）。</summary>
+    /// <param name="config">保存するトリガー設定。</param>
+    public void Save(ActionTriggerConfig config)
+    {
+        // App.xaml.cs 側の移行が終わるまでの互換入口
+        ApplyTriggerConfig(config);
+    }
+
+    /// <summary>Triggers.json を読み込み、破損時は .bak へフォールバックし、未存在時は既定値を生成する。</summary>
+    public ActionTriggerConfig LoadOrCreateDefault()
+    {
+        lock (_syncRoot)
+        {
+            // 主ファイル → .bak → 既定値生成の順で解決
+            var loaded = TryReadConfig(_configFilePath);
+            if (loaded is null && File.Exists(_backupFilePath))
+            {
+                loaded = TryReadConfig(_backupFilePath);
+            }
+
+            if (loaded is null)
+            {
+                var defaultConfig = NormalizeConfig(ActionTriggerConfig.CreateDefault());
+                ApplyTriggerConfig(defaultConfig);
+                return defaultConfig;
+            }
+
+            return NormalizeConfig(loaded);
+        }
+    }
+
+    /// <summary>トリガー設定を正規化し、Triggers.json と .bak をアトミック更新する。</summary>
+    /// <param name="config">適用するトリガー設定。</param>
+    public void ApplyTriggerConfig(ActionTriggerConfig config)
+    {
+        // 保存前に欠損や下限値を正規化
+        var normalized = NormalizeConfig(config);
+
+        lock (_syncRoot)
+        {
+            // 保存先ディレクトリを作成
+            var directory = Path.GetDirectoryName(_configFilePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            // .tmp へ書き出してからアトミック置換
+            var tempFilePath = _configFilePath + ".tmp";
+            var json = JsonSerializer.Serialize(normalized, _jsonOptions);
+            File.WriteAllText(tempFilePath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            if (File.Exists(_configFilePath))
+            {
+                File.Replace(
+                    sourceFileName: tempFilePath,
+                    destinationFileName: _configFilePath,
+                    destinationBackupFileName: _backupFilePath,
+                    ignoreMetadataErrors: true);
+            } else
+            {
+                File.Move(tempFilePath, _configFilePath, overwrite: true);
+            }
+        }
+    }
+
+    #endregion
+
+    #region 内部補助
+
+    /// <summary>既定の Triggers.json パスを返す。</summary>
+    private static string GetDefaultConfigPath()
+    {
+        // %LocalAppData%\MyLauncher2\Triggers.json を構築
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(localAppData, "MyLauncher2", "Triggers.json");
+    }
+
+    /// <summary>指定パスの JSON を読み込み、失敗時は null を返す。</summary>
+    private ActionTriggerConfig? TryReadConfig(string filePath)
+    {
+        // 未存在時はフォールバック元として扱わない
+        if (!File.Exists(filePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            // JSON を読み込んでデシリアライズ
+            var json = File.ReadAllText(filePath, Encoding.UTF8);
+            return JsonSerializer.Deserialize<ActionTriggerConfig>(json, _jsonOptions);
+        } catch
+        {
+            // 破損やロック時は呼び出し元でフォールバックさせる
+            return null;
+        }
+    }
+
+    /// <summary>読み込み・保存後の設定を正規化し、null 補完と下限補正を行う。</summary>
+    private static ActionTriggerConfig NormalizeConfig(ActionTriggerConfig? config)
+    {
+        // null 時は既定値へフォールバック
+        if (config is null)
+        {
+            return ActionTriggerConfig.CreateDefault();
+        }
+
+        // ネスト設定の null 補完
+        config.DesktopDoubleClickHook ??= new DesktopDoubleClickTriggerConfig();
+        config.ChordKeyHook ??= new ChordKeyTriggerConfig();
+        config.DoubleTapKeyHook ??= new DoubleTapKeyTriggerConfig();
+        config.SingleKeys ??= new SingleKeyTriggerConfig();
+
+        // キー一覧の null 補完
+        config.ChordKeyHook.Keys ??= new List<string>();
+        config.DoubleTapKeyHook.Keys ??= new List<string>();
+        config.SingleKeys.Keys ??= new List<string>();
+
+        // スキーマバージョンとダブルクリック間隔の下限補正
+        if (config.SchemaVersion <= 0)
+        {
+            config.SchemaVersion = 1;
+        }
+
+        if (config.DesktopDoubleClickHook.TimeoutMs <= 0)
+        {
+            config.DesktopDoubleClickHook.TimeoutMs = 400;
+        }
+
+        return config;
+    }
+
     #endregion
 }
+
+#endregion
