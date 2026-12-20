@@ -22,7 +22,7 @@ namespace MyLauncher2.Views
                 System.Windows.Threading.DispatcherPriority.Input,
                 new Action(() =>
                 {
-                    if (FindName("SearchTextBox") is not System.Windows.Controls.TextBox searchBox)
+                    if (FindName("CodeInputBox") is not System.Windows.Controls.TextBox searchBox)
                     {
                         return;
                     }
@@ -74,7 +74,7 @@ namespace MyLauncher2.Views
                 return;
             }
 
-            if (e.Key == Key.Space && !IsTextInputFocused())
+            if (e.Key == Key.Space)
             {
                 // 検索ボックス外での Space のみ非表示として扱う
                 Hide();

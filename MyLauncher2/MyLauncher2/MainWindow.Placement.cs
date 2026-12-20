@@ -93,24 +93,20 @@ namespace MyLauncher2.Views
         /// </summary>
         public void ShowAtActiveMonitor()
         {
-            // 初回表示前やレイアウト未確定時はサイズを確定させてから中央座標を計算する
-            if (!IsLoaded || ActualWidth <= 0 || ActualHeight <= 0)
-            {
-                Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                Arrange(new Rect(DesiredSize));
-            }
-
-            // 表示直前にカーソル／ウィンドウ基準のモニタ中央へ配置する
-            CenterOnActiveMonitor();
-
+            // 表示前に Measure/Arrange を呼ばず、Show() 後にレイアウト確定を待ってから中央配置する
             if (!IsVisible)
             {
                 Show();
             }
 
-            // 表示後の DPI 変換確定に合わせて中央位置を再補正し、アクティブ化する
-            CenterOnActiveMonitor();
-            Activate();
+            // 表示・ハンドル確定後に DPI と実サイズを反映して中央へ配置する
+            Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    CenterOnActiveMonitor();
+                    Activate();
+                }));
         }
 
         #endregion

@@ -117,13 +117,16 @@ public partial class App : Application
     /// </summary>
     private void ShowLauncherSafe()
     {
-        // 必要に応じて表示してから前面へ持ってくる
+        // ウィンドウを確保してからアクティブモニタ中央へ表示する
         var window = EnsureMainWindow();
         if (!window.IsVisible)
         {
-            window.Show();
+            window.ShowAtActiveMonitor();
+            window.FocusSearchBox(selectAll: true);
+            return;
         }
 
+        // すでに表示中の場合は前面へ復帰する
         window.Activate();
     }
 

@@ -2,7 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStartupLocation="Manual"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        Width="680"
+        Height="460"
+        MinWidth="480"
+        MinHeight="320"
+        MaxWidth="960"
+        MaxHeight="720"
+        ResizeMode="CanResizeWithGrip">
 
     <Grid Margin="12" Height="484" Width="804">
         <Grid.RowDefinitions>
@@ -11,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- 検索入力欄（MainWindow.Keyboard.cs の FocusSearchBox から参照） -->
-        <TextBox x:Name="SearchTextBox"
+        <TextBox x:Name="CodeInputBox"
              Grid.Row="0"
              Margin="0,0,0,8"
              Padding="8,6"
