@@ -8,14 +8,18 @@ using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using MyLauncher2.Models;
 
 namespace MyLauncher2.Services;
 
-#region アプリケーションアイコン取得・キャッシュサービス
+#region アプリケーション・シェルアイコン取得キャッシュサービス
 
-/// <summary>実行ファイル等の実アイコンを取得し、Freeze 済み BitmapSource と PNG ディスクキャッシュを管理するサービス。</summary>
+/// <summary>実行ファイル・フォルダ・関連付けファイルの実アイコンを取得し、Freeze 済み BitmapSource と PNG ディスクキャッシュを管理するサービス。</summary>
 public sealed class IconCacheService
 {
+    /// <summary>拡張子関連付けアイコン取得時に使用する通常ファイル属性。</summary>
+    private const uint FileAttributeNormal = 0x00000080;
+
     /// <summary>PNG キャッシュ保存先ディレクトリのパス。</summary>
     private readonly string _cacheDirectory;
 
@@ -44,21 +48,138 @@ public sealed class IconCacheService
 
     #region 取得・キャッシュ操作
 
+    /// <summary>コマンド種別に応じた実アイコンまたは関連付けアイコンを取得する（未対応種別は null）。</summary>
+    /// <param name="kind">コマンド種別。</param>
+    /// <param name="targetPath">対象パス。</param>
+    /// <param name="largeIcon">大きいアイコン（32px相当）を優先する場合は true。</param>
+    /// <returns>取得できた場合は Freeze 済み BitmapSource、未対応または失敗時は null。</returns>
+    public BitmapSource? GetIconForCommand(LauncherCommandKind kind, string? targetPath, bool largeIcon = true)
+    {
+        // シェル抽出の対象種別のみ解決
+        return kind switch
+        {
+            LauncherCommandKind.Application => GetFileIcon(targetPath, largeIcon, allowExtensionFallback: false),
+            LauncherCommandKind.File => GetFileIcon(targetPath, largeIcon, allowExtensionFallback: true),
+            LauncherCommandKind.Folder => GetFolderIcon(targetPath, largeIcon),
+            _ => null
+        };
+    }
+
     /// <summary>指定パスの実アイコンを取得する（メモリ → ディスク PNG → Win32 抽出の順）。</summary>
     /// <param name="targetPath">実行ファイルやショートカット等のパス。</param>
     /// <param name="largeIcon">大きいアイコン（32px相当）を優先する場合は true。</param>
     /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
     public BitmapSource? GetOrExtractIcon(string? targetPath, bool largeIcon = true)
     {
-        // 入力パスの妥当性確認
-        if (string.IsNullOrWhiteSpace(targetPath) || !File.Exists(targetPath))
+        // 既存互換のためファイル抽出経路へ委譲
+        return GetFileIcon(targetPath, largeIcon, allowExtensionFallback: false);
+    }
+
+    /// <summary>指定パスのメモリキャッシュを無効化する。</summary>
+    /// <param name="targetPath">対象パス。</param>
+    public void Invalidate(string? targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return;
+        }
+
+        var fullPath = Path.GetFullPath(targetPath);
+        var filePrefix = ComputeSha256Prefix($"FILE|{fullPath}|");
+        var dirPrefix = ComputeSha256Prefix($"DIR|{fullPath}|");
+
+        foreach (var key in _memoryCache.Keys)
+        {
+            if (key.StartsWith(filePrefix, StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith(dirPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                _memoryCache.TryRemove(key, out _);
+            }
+        }
+    }
+
+    /// <summary>メモリキャッシュをクリアする。</summary>
+    public void ClearMemoryCache()
+    {
+        // 参照を解放して GC 回収を促す
+        _memoryCache.Clear();
+    }
+
+    #endregion
+
+    #region 種別別取得・キャッシュ解決
+
+    /// <summary>フォルダのシェルアイコンを取得してキャッシュする。</summary>
+    /// <param name="folderPath">フォルダパス。</param>
+    /// <param name="largeIcon">大きいアイコンを優先する場合は true。</param>
+    /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
+    private BitmapSource? GetFolderIcon(string? folderPath, bool largeIcon)
+    {
+        // フォルダ存在確認
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
         {
             return null;
         }
 
-        // パス・サイズ・最終更新時刻からキャッシュキーを算出
-        var cacheKey = BuildCacheKey(targetPath, largeIcon);
+        var fullPath = Path.GetFullPath(folderPath);
+        var sizeMode = largeIcon ? "L" : "S";
+        var cacheKey = ComputeSha256Prefix($"DIR|{fullPath}|{sizeMode}");
 
+        return GetOrExtractWithCache(
+            cacheKey,
+            () => ExtractFrozenBitmap(fullPath, fileAttributes: 0, useFileAttributes: false, largeIcon));
+    }
+
+    /// <summary>ファイルまたは拡張子関連付けのアイコンを取得してキャッシュする。</summary>
+    /// <param name="filePath">ファイルパス。</param>
+    /// <param name="largeIcon">大きいアイコンを優先する場合は true。</param>
+    /// <param name="allowExtensionFallback">実体がない場合に拡張子から関連付けアイコンを引くか。</param>
+    /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
+    private BitmapSource? GetFileIcon(string? filePath, bool largeIcon, bool allowExtensionFallback)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return null;
+        }
+
+        var sizeMode = largeIcon ? "L" : "S";
+
+        // 実ファイルが存在する場合はパス・サイズ・更新時刻でキャッシュ
+        if (File.Exists(filePath))
+        {
+            var fullPath = Path.GetFullPath(filePath);
+            var info = new FileInfo(fullPath);
+            var cacheKey = ComputeSha256Prefix($"FILE|{fullPath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{sizeMode}");
+
+            return GetOrExtractWithCache(
+                cacheKey,
+                () => ExtractFrozenBitmap(fullPath, fileAttributes: 0, useFileAttributes: false, largeIcon));
+        }
+
+        // File 種別のみ、未存在でも拡張子から関連付けアイコンを解決
+        if (!allowExtensionFallback)
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(filePath);
+        if (string.IsNullOrWhiteSpace(ext))
+        {
+            return null;
+        }
+
+        var extKey = ComputeSha256Prefix($"EXT|{ext.ToLowerInvariant()}|{sizeMode}");
+        return GetOrExtractWithCache(
+            extKey,
+            () => ExtractFrozenBitmap($"dummy{ext}", FileAttributeNormal, useFileAttributes: true, largeIcon));
+    }
+
+    /// <summary>メモリ・ディスク PNG キャッシュを参照し、未ヒット時のみ抽出と保存を行う。</summary>
+    /// <param name="cacheKey">キャッシュキー。</param>
+    /// <param name="extractor">実アイコン抽出デリゲート。</param>
+    /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
+    private BitmapSource? GetOrExtractWithCache(string cacheKey, Func<BitmapSource?> extractor)
+    {
         // 1. メモリキャッシュヒット
         if (_memoryCache.TryGetValue(cacheKey, out var cached))
         {
@@ -85,7 +206,7 @@ public sealed class IconCacheService
             }
 
             // 3. Win32 から実アイコン抽出 → PNG 保存 → Freeze 化
-            var extracted = ExtractFrozenBitmap(targetPath, largeIcon);
+            var extracted = extractor();
             if (extracted is null)
             {
                 return null;
@@ -97,53 +218,15 @@ public sealed class IconCacheService
         }
     }
 
-    /// <summary>指定パスのメモリキャッシュを無効化する。</summary>
-    /// <param name="targetPath">対象パス。</param>
-    public void Invalidate(string? targetPath)
-    {
-        if (string.IsNullOrWhiteSpace(targetPath))
-        {
-            return;
-        }
-
-        var fullPath = Path.GetFullPath(targetPath);
-        var prefix = ComputeSha256Prefix(fullPath);
-
-        foreach (var key in _memoryCache.Keys)
-        {
-            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                _memoryCache.TryRemove(key, out _);
-            }
-        }
-    }
-
-    /// <summary>メモリキャッシュをクリアする。</summary>
-    public void ClearMemoryCache()
-    {
-        // 参照を解放して GC 回収を促す
-        _memoryCache.Clear();
-    }
-
     #endregion
 
-    #region 抽出・PNG保存・正規化
+    #region 抽出・PNG保存・補助
 
     /// <summary>既定の IconCache フォルダパスを返す。</summary>
     private static string GetDefaultCacheDirectory()
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "MyLauncher2", "IconCache");
-    }
-
-    /// <summary>ファイルパスとメタデータから一意のキャッシュキーを生成する。</summary>
-    private static string BuildCacheKey(string targetPath, bool largeIcon)
-    {
-        var fullPath = Path.GetFullPath(targetPath);
-        var info = new FileInfo(fullPath);
-        var sizeMode = largeIcon ? "L" : "S";
-        var raw = $"{fullPath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{sizeMode}";
-        return ComputeSha256Prefix(raw);
     }
 
     /// <summary>文字列の SHA-256 先頭 32 文字（16進）を返す。</summary>
@@ -187,13 +270,20 @@ public sealed class IconCacheService
         }
     }
 
-    /// <summary>Win32 SHGetFileInfo から実アイコンを抽出し、Freeze 済み BitmapSource へ変換する。</summary>
-    private static BitmapSource? ExtractFrozenBitmap(string targetPath, bool largeIcon)
+    /// <summary>Win32 SHGetFileInfo から実アイコンまたは関連付けアイコンを抽出し、Freeze 済み BitmapSource へ変換する。</summary>
+    private static BitmapSource? ExtractFrozenBitmap(
+        string targetPath,
+        uint fileAttributes,
+        bool useFileAttributes,
+        bool largeIcon)
     {
-        var flags = NativeMethods.ShgfiIcon | (largeIcon ? NativeMethods.ShgfiLargeIcon : NativeMethods.ShgfiSmallIcon);
+        var flags = NativeMethods.ShgfiIcon
+            | (largeIcon ? NativeMethods.ShgfiLargeIcon : NativeMethods.ShgfiSmallIcon)
+            | (useFileAttributes ? NativeMethods.ShgfiUseFileAttributes : 0);
+
         var result = NativeMethods.SHGetFileInfo(
             targetPath,
-            0,
+            fileAttributes,
             out var shinfo,
             (uint)Marshal.SizeOf<NativeMethods.ShFileInfo>(),
             flags);
@@ -264,6 +354,9 @@ public sealed class IconCacheService
 
         /// <summary>小さいアイコン（16px相当）を要求するフラグ。</summary>
         public const uint ShgfiSmallIcon = 0x000000001;
+
+        /// <summary>実在確認を行わず dwFileAttributes を用いて関連付けアイコンを取得するフラグ。</summary>
+        public const uint ShgfiUseFileAttributes = 0x000000010;
 
         /// <summary>SHGetFileInfo API に渡すファイル情報構造体。</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

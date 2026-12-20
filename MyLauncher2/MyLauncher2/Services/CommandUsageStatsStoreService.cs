@@ -13,18 +13,28 @@ namespace MyLauncher2.Services;
 /// <summary>UsageStats.json の読み込み、ダーティ管理、アトミック保存、1世代バックアップを管理するサービス。</summary>
 public sealed class CommandUsageStatsStoreService : IDisposable
 {
-    // 3段構え保存の既定定期間隔（3分）
+    /// <summary>3段構え保存の既定定期間隔（3分）。</summary>
     public static readonly TimeSpan DefaultSaveInterval = TimeSpan.FromMinutes(3);
 
-    // 保存先パス、排他制御、シリアライズ設定
+    /// <summary>保存先ファイルパス。</summary>
     private readonly string _statsFilePath;
+
+    /// <summary>1世代バックアップファイルパス。</summary>
     private readonly string _backupFilePath;
+
+    /// <summary>排他制御用ロックオブジェクト。</summary>
     private readonly object _syncRoot = new();
+
+    /// <summary>JSON シリアライズ設定。</summary>
     private readonly JsonSerializerOptions _jsonOptions;
 
-    // ダーティ状態と終了済みガード
+    /// <summary>メモリ上の使用統計データ。</summary>
     private CommandUsageStats _stats = CommandUsageStats.CreateDefault();
+
+    /// <summary>未保存の変更が存在するかを示すダーティフラグ。</summary>
     private bool _isDirty;
+
+    /// <summary>破棄済みフラグ。</summary>
     private bool _isDisposed;
 
     /// <summary>既定の保存先（%LocalAppData%\MyLauncher2\UsageStats.json）で初期化する。</summary>
@@ -66,7 +76,7 @@ public sealed class CommandUsageStatsStoreService : IDisposable
         }
     }
 
-    #region 読み込み・参照・更新
+    #region 読み込み・参照・更新・削除
 
     /// <summary>UsageStats.json を読み込み、破損時は .bak へフォールバックし、未存在時は空統計を返す。</summary>
     public CommandUsageStats LoadOrCreateDefault()
@@ -129,6 +139,80 @@ public sealed class CommandUsageStatsStoreService : IDisposable
             entry.LastUsedAt = localTimestamp;
             _isDirty = true;
         }
+    }
+
+    /// <summary>指定コマンドIDに紐づく統計エントリを削除し、必要に応じて即時保存する。</summary>
+    /// <param name="commandId">削除対象コマンドID。</param>
+    /// <param name="flushImmediately">即座にディスクへ書き込む場合は true。</param>
+    /// <returns>1件以上削除された場合は true。</returns>
+    public bool RemoveByCommandId(string commandId, bool flushImmediately = false)
+    {
+        if (string.IsNullOrWhiteSpace(commandId))
+        {
+            return false;
+        }
+
+        // 現行ID・互換プレフィックス・万が一の関連サブキー候補を収集
+        var candidateKeys = new[]
+        {
+            commandId,
+            $"cmd:{commandId}"
+        };
+        var subPrefix = $"sub:{commandId}:";
+        var removedCount = 0;
+
+        lock (_syncRoot)
+        {
+            if (_isDisposed)
+            {
+                return false;
+            }
+
+            _stats.Entries ??= new Dictionary<string, CommandUsageEntry>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var key in candidateKeys)
+            {
+                if (_stats.Entries.Remove(key))
+                {
+                    removedCount++;
+                }
+            }
+
+            if (_stats.Entries.Count > 0)
+            {
+                var subKeys = new List<string>();
+                foreach (var key in _stats.Entries.Keys)
+                {
+                    if (key.StartsWith(subPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        subKeys.Add(key);
+                    }
+                }
+
+                foreach (var key in subKeys)
+                {
+                    if (_stats.Entries.Remove(key))
+                    {
+                        removedCount++;
+                    }
+                }
+            }
+
+            if (removedCount == 0)
+            {
+                return false;
+            }
+
+            _isDirty = true;
+
+            if (flushImmediately)
+            {
+                SaveCoreLocked();
+                _isDirty = false;
+            }
+        }
+
+        return true;
     }
 
     #endregion
