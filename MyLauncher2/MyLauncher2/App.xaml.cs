@@ -156,5 +156,35 @@ public partial class App : Application
         return Path.Combine(localAppData, AppFolderName, fileName);
     }
 
+    /// <summary>
+    /// ランチャーウィンドウの表示・非表示を切り替えます。
+    /// </summary>
+    private void ToggleLauncherWindow()
+    {
+        // UI スレッド外から呼ばれた場合でも安全にディスパッチする
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.InvokeAsync(ToggleLauncherWindow);
+            return;
+        }
+
+        // 未生成または破棄済みの場合はインスタンスを確保する
+        if (_mainWindow is null || !_mainWindow.IsLoaded)
+        {
+            _mainWindow = MainWindow as MainWindow ?? new MainWindow();
+            MainWindow = _mainWindow;
+        }
+
+        // 表示中なら非表示へ戻し、待機中ならアクティブモニタ中央へ表示して検索欄へフォーカスする
+        if (_mainWindow.IsVisible)
+        {
+            _mainWindow.Hide();
+            return;
+        }
+
+        _mainWindow.ShowAtActiveMonitor();
+        _mainWindow.FocusSearchBox(selectAll: true);
+    }
+
     #endregion
 }
