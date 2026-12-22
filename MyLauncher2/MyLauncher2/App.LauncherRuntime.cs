@@ -180,7 +180,11 @@ public partial class App
             var targetOwner = owner ?? _mainWindow;
             var dialog = new CommandManagementWindow(
                 GetCommandsSnapshot,
+                GetMajorCategoriesSnapshot,
+                GetMinorCategoriesSnapshot,
                 OpenCommandEditorFromUi,
+                AddMajorCategoryAndSave,
+                AddMinorCategoryAndSave,
                 DeleteCommandFromUi,
                 UsageStatsStore)
             {
@@ -271,23 +275,25 @@ public partial class App
     {
         var majorBuilder = new Dictionary<string, CategoryBuildBucket>(StringComparer.OrdinalIgnoreCase);
 
-        var catalog = _seedCatalog;
-        if (catalog is not null)
+        foreach (var major in GetMajorCategoriesSnapshot())
         {
-            foreach (var major in catalog.MajorCategories)
+            var key = ResolveCategoryKey(major.Id, major.Name);
+            if (!majorBuilder.TryGetValue(key, out var bucket))
             {
-                var key = ResolveCategoryKey(major.Id, major.Name);
-                if (!majorBuilder.TryGetValue(key, out var bucket))
-                {
-                    bucket = new CategoryBuildBucket(major.Id, major.Name);
-                    majorBuilder[key] = bucket;
-                }
-
-                foreach (var minor in catalog.MinorCategories.Where(item => string.Equals(item.MajorCategoryId, major.Id, StringComparison.OrdinalIgnoreCase)))
-                {
-                    bucket.AddMinor(minor.Id, minor.Name);
-                }
+                bucket = new CategoryBuildBucket(major.Id, major.Name);
+                majorBuilder[key] = bucket;
             }
+        }
+
+        foreach (var minor in GetMinorCategoriesSnapshot())
+        {
+            var major = majorBuilder.Values.FirstOrDefault(item => string.Equals(item.Id, minor.MajorCategoryId, StringComparison.OrdinalIgnoreCase));
+            if (major is null)
+            {
+                continue;
+            }
+
+            major.AddMinor(minor.Id, minor.Name);
         }
 
         foreach (var command in GetCommandsSnapshot())
@@ -302,7 +308,7 @@ public partial class App
             if (!majorBuilder.TryGetValue(key, out var bucket))
             {
                 bucket = new CategoryBuildBucket(
-                    string.IsNullOrWhiteSpace(command.MajorCategoryId) ? NormalizeCategoryId("maj", majorName) : command.MajorCategoryId!,
+                    string.IsNullOrWhiteSpace(command.MajorCategoryId) ? NormalizeRuntimeCategoryId("maj", majorName) : command.MajorCategoryId!,
                     majorName);
                 majorBuilder[key] = bucket;
             }
@@ -317,7 +323,7 @@ public partial class App
 
                 var minorId = index < command.MinorCategoryIds.Count && !string.IsNullOrWhiteSpace(command.MinorCategoryIds[index])
                     ? command.MinorCategoryIds[index]
-                    : NormalizeCategoryId("min", $"{majorName}-{minorName}");
+                    : NormalizeRuntimeCategoryId("min", $"{majorName}-{minorName}");
 
                 bucket.AddMinor(minorId, minorName);
             }
@@ -342,13 +348,13 @@ public partial class App
     {
         return !string.IsNullOrWhiteSpace(categoryId)
             ? categoryId
-            : NormalizeCategoryId("maj", categoryName);
+            : NormalizeRuntimeCategoryId("maj", categoryName);
     }
 
     /// <summary>
     /// 表示名から保存用カテゴリ ID を生成します。
     /// </summary>
-    private static string NormalizeCategoryId(string prefix, string rawName)
+    private static string NormalizeRuntimeCategoryId(string prefix, string rawName)
     {
         var sanitized = new string(rawName
             .Trim()

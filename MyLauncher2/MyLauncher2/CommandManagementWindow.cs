@@ -17,7 +17,11 @@ public sealed class CommandManagementWindow : Window
     private const string CategoryKeyUnclassified = "UNCAT";
 
     private readonly Func<IReadOnlyList<LauncherCommand>> _snapshotProvider;
+    private readonly Func<IReadOnlyList<CommandMajorCategory>> _majorCategorySnapshotProvider;
+    private readonly Func<IReadOnlyList<CommandMinorCategory>> _minorCategorySnapshotProvider;
     private readonly Func<Window, LauncherCommand?, bool> _openEditorAction;
+    private readonly Func<string, bool> _addMajorCategoryAction;
+    private readonly Func<string, string, bool> _addMinorCategoryAction;
     private readonly Action<LauncherCommand> _deleteAction;
     private readonly CommandUsageStatsStoreService? _usageStatsStore;
 
@@ -25,6 +29,8 @@ public sealed class CommandManagementWindow : Window
     private readonly ObservableCollection<CommandRow> _rows = new();
 
     private readonly List<LauncherCommand> _allCommands = new();
+    private readonly List<CommandMajorCategory> _allMajorCategories = new();
+    private readonly List<CommandMinorCategory> _allMinorCategories = new();
 
     private readonly System.Windows.Controls.ListBox _categoryListBox;
     private readonly System.Windows.Controls.TextBox _searchTextBox;
@@ -38,12 +44,20 @@ public sealed class CommandManagementWindow : Window
     /// </summary>
     public CommandManagementWindow(
         Func<IReadOnlyList<LauncherCommand>> snapshotProvider,
+        Func<IReadOnlyList<CommandMajorCategory>> majorCategorySnapshotProvider,
+        Func<IReadOnlyList<CommandMinorCategory>> minorCategorySnapshotProvider,
         Func<Window, LauncherCommand?, bool> openEditorAction,
+        Func<string, bool> addMajorCategoryAction,
+        Func<string, string, bool> addMinorCategoryAction,
         Action<LauncherCommand> deleteAction,
         CommandUsageStatsStoreService? usageStatsStore)
     {
         _snapshotProvider = snapshotProvider ?? throw new ArgumentNullException(nameof(snapshotProvider));
+        _majorCategorySnapshotProvider = majorCategorySnapshotProvider ?? throw new ArgumentNullException(nameof(majorCategorySnapshotProvider));
+        _minorCategorySnapshotProvider = minorCategorySnapshotProvider ?? throw new ArgumentNullException(nameof(minorCategorySnapshotProvider));
         _openEditorAction = openEditorAction ?? throw new ArgumentNullException(nameof(openEditorAction));
+        _addMajorCategoryAction = addMajorCategoryAction ?? throw new ArgumentNullException(nameof(addMajorCategoryAction));
+        _addMinorCategoryAction = addMinorCategoryAction ?? throw new ArgumentNullException(nameof(addMinorCategoryAction));
         _deleteAction = deleteAction ?? throw new ArgumentNullException(nameof(deleteAction));
         _usageStatsStore = usageStatsStore;
 
@@ -86,21 +100,22 @@ public sealed class CommandManagementWindow : Window
         leftPanel.Children.Add(_categoryListBox);
 
         var categoryFooter = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        categoryFooter.Children.Add(new System.Windows.Controls.Button
+        var addMajorButton = new System.Windows.Controls.Button
         {
             Content = "+ 大分類",
-            IsEnabled = false,
-            MinWidth = 90,
-            ToolTip = "カテゴリCRUDは次フェーズで接続します。"
-        });
-        categoryFooter.Children.Add(new System.Windows.Controls.Button
+            MinWidth = 90
+        };
+        addMajorButton.Click += (_, _) => AddMajorCategory();
+        categoryFooter.Children.Add(addMajorButton);
+
+        var addMinorButton = new System.Windows.Controls.Button
         {
             Content = "+ 小分類",
-            IsEnabled = false,
             MinWidth = 90,
-            Margin = new Thickness(8, 0, 0, 0),
-            ToolTip = "カテゴリCRUDは次フェーズで接続します。"
-        });
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        addMinorButton.Click += (_, _) => AddMinorCategory();
+        categoryFooter.Children.Add(addMinorButton);
         System.Windows.Controls.Grid.SetRow(categoryFooter, 2);
         leftPanel.Children.Add(categoryFooter);
 
@@ -240,6 +255,13 @@ public sealed class CommandManagementWindow : Window
     {
         _allCommands.Clear();
         _allCommands.AddRange(_snapshotProvider().Where(command => command is not null));
+
+        _allMajorCategories.Clear();
+        _allMajorCategories.AddRange(_majorCategorySnapshotProvider().Where(category => category is not null));
+
+        _allMinorCategories.Clear();
+        _allMinorCategories.AddRange(_minorCategorySnapshotProvider().Where(category => category is not null));
+
         RebuildCategories();
         ApplyFilter();
     }
@@ -251,31 +273,59 @@ public sealed class CommandManagementWindow : Window
         _categories.Clear();
         _categories.Add(new CategoryNode(CategoryKeyAll, $"・すべて ({_allCommands.Count})"));
 
-        var majorGroups = _allCommands
-            .GroupBy(command => string.IsNullOrWhiteSpace(command.MajorCategoryName) ? "未分類" : command.MajorCategoryName!, StringComparer.CurrentCulture)
-            .OrderBy(group => group.Key, StringComparer.CurrentCulture)
+        var majorCandidates = _allMajorCategories
+            .Where(item => !string.IsNullOrWhiteSpace(item.Id) && !string.IsNullOrWhiteSpace(item.Name))
+            .ToDictionary(item => item.Id, item => item.Name, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var command in _allCommands)
+        {
+            if (!string.IsNullOrWhiteSpace(command.MajorCategoryId) && !string.IsNullOrWhiteSpace(command.MajorCategoryName))
+            {
+                majorCandidates.TryAdd(command.MajorCategoryId, command.MajorCategoryName);
+            }
+        }
+
+        var sortedMajors = majorCandidates
+            .OrderBy(item => item.Value, StringComparer.CurrentCulture)
             .ToList();
 
-        foreach (var major in majorGroups)
+        foreach (var major in sortedMajors)
         {
-            if (string.Equals(major.Key, "未分類", StringComparison.CurrentCulture))
+            var majorCount = _allCommands.Count(command => string.Equals(command.MajorCategoryId, major.Key, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(command.MajorCategoryName, major.Value, StringComparison.CurrentCulture));
+
+            _categories.Add(new CategoryNode($"MAJID:{major.Key}", $"・{major.Value} ({majorCount})"));
+
+            var minorCandidates = _allMinorCategories
+                .Where(item => string.Equals(item.MajorCategoryId, major.Key, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(item.Id)
+                    && !string.IsNullOrWhiteSpace(item.Name))
+                .ToDictionary(item => item.Id, item => item.Name, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var command in _allCommands.Where(command => string.Equals(command.MajorCategoryId, major.Key, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(command.MajorCategoryName, major.Value, StringComparison.CurrentCulture)))
             {
-                continue;
+                for (var index = 0; index < command.MinorCategoryNames.Count; index++)
+                {
+                    var minorName = command.MinorCategoryNames[index];
+                    if (string.IsNullOrWhiteSpace(minorName))
+                    {
+                        continue;
+                    }
+
+                    var minorId = index < command.MinorCategoryIds.Count && !string.IsNullOrWhiteSpace(command.MinorCategoryIds[index])
+                        ? command.MinorCategoryIds[index]
+                        : $"name:{minorName}";
+                    minorCandidates.TryAdd(minorId, minorName);
+                }
             }
 
-            var majorCount = major.Count();
-            _categories.Add(new CategoryNode($"MAJ:{major.Key}", $"・{major.Key} ({majorCount})"));
-
-            var minorGroups = major
-                .SelectMany(command => command.MinorCategoryNames.DefaultIfEmpty("未分類"))
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .GroupBy(name => name, StringComparer.CurrentCulture)
-                .OrderBy(group => group.Key, StringComparer.CurrentCulture);
-
-            foreach (var minor in minorGroups)
+            foreach (var minor in minorCandidates.OrderBy(item => item.Value, StringComparer.CurrentCulture))
             {
-                var minorKey = minor.Key ?? "未分類";
-                _categories.Add(new CategoryNode($"MIN:{major.Key}:{minorKey}", $"  └ {minorKey} ({minor.Count()})"));
+                var minorCount = _allCommands.Count(command => command.MinorCategoryIds.Any(id => string.Equals(id, minor.Key, StringComparison.OrdinalIgnoreCase))
+                    || command.MinorCategoryNames.Any(name => string.Equals(name, minor.Value, StringComparison.CurrentCulture)));
+
+                _categories.Add(new CategoryNode($"MINID:{major.Key}:{minor.Key}", $"  └ {minor.Value} ({minorCount})"));
             }
         }
 
@@ -363,6 +413,87 @@ public sealed class CommandManagementWindow : Window
         }
     }
 
+    private void AddMajorCategory()
+    {
+        var name = PromptCategoryName("大分類を追加", "大分類名");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        if (!_addMajorCategoryAction(name))
+        {
+            System.Windows.MessageBox.Show(
+                "大分類を追加できませんでした。既存名との重複を確認してください。",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
+            return;
+        }
+
+        ReloadData();
+    }
+
+    private void AddMinorCategory()
+    {
+        var selectedCategory = _categoryListBox.SelectedItem as CategoryNode;
+        var majorId = ResolveSelectedMajorCategoryId(selectedCategory?.Key);
+        if (string.IsNullOrWhiteSpace(majorId))
+        {
+            System.Windows.MessageBox.Show(
+                "先に追加先の大分類を選択してください。",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Information);
+            return;
+        }
+
+        var name = PromptCategoryName("小分類を追加", "小分類名");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        if (!_addMinorCategoryAction(majorId, name))
+        {
+            System.Windows.MessageBox.Show(
+                "小分類を追加できませんでした。既存名との重複を確認してください。",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
+            return;
+        }
+
+        ReloadData();
+    }
+
+    private static string? ResolveSelectedMajorCategoryId(string? categoryKey)
+    {
+        if (string.IsNullOrWhiteSpace(categoryKey))
+        {
+            return null;
+        }
+
+        if (categoryKey.StartsWith("MAJID:", StringComparison.Ordinal))
+        {
+            return categoryKey[6..];
+        }
+
+        if (categoryKey.StartsWith("MINID:", StringComparison.Ordinal))
+        {
+            var parts = categoryKey.Split(':', 3);
+            return parts.Length >= 2 ? parts[1] : null;
+        }
+
+        return null;
+    }
+
+    private static string? PromptCategoryName(string title, string label)
+    {
+        var dialog = new SimpleTextInputWindow(title, label);
+        return dialog.ShowDialog() == true ? dialog.InputText?.Trim() : null;
+    }
+
     private void DeleteSelectedCommand()
     {
         if (_dataGrid.SelectedItem is not CommandRow selectedRow)
@@ -399,13 +530,13 @@ public sealed class CommandManagementWindow : Window
             return command.MinorCategoryNames.Count == 0;
         }
 
-        if (categoryKey.StartsWith("MAJ:", StringComparison.Ordinal))
+        if (categoryKey.StartsWith("MAJID:", StringComparison.Ordinal))
         {
-            var major = categoryKey[4..];
-            return string.Equals(command.MajorCategoryName, major, StringComparison.CurrentCulture);
+            var majorId = categoryKey[6..];
+            return string.Equals(command.MajorCategoryId, majorId, StringComparison.OrdinalIgnoreCase);
         }
 
-        if (categoryKey.StartsWith("MIN:", StringComparison.Ordinal))
+        if (categoryKey.StartsWith("MINID:", StringComparison.Ordinal))
         {
             var parts = categoryKey.Split(':', 3);
             if (parts.Length < 3)
@@ -413,15 +544,22 @@ public sealed class CommandManagementWindow : Window
                 return true;
             }
 
-            var major = parts[1];
-            var minor = parts[2];
+            var majorId = parts[1];
+            var minorId = parts[2];
 
-            if (!string.Equals(command.MajorCategoryName, major, StringComparison.CurrentCulture))
+            if (!string.Equals(command.MajorCategoryId, majorId, StringComparison.OrdinalIgnoreCase)
+                && !command.MinorCategoryIds.Any(id => string.Equals(id, minorId, StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }
 
-            return command.MinorCategoryNames.Any(name => string.Equals(name, minor, StringComparison.CurrentCulture));
+            var resolvedMinorName = minorId.StartsWith("name:", StringComparison.Ordinal)
+                ? minorId[5..]
+                : null;
+
+            return command.MinorCategoryIds.Any(id => string.Equals(id, minorId, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(resolvedMinorName)
+                    && command.MinorCategoryNames.Any(name => string.Equals(name, resolvedMinorName, StringComparison.CurrentCulture)));
         }
 
         return true;
@@ -449,6 +587,81 @@ public sealed class CommandManagementWindow : Window
         var major = normalizedIndex / 26;
         var minor = normalizedIndex % 26;
         return string.Concat((char)('A' + major), (char)('A' + minor));
+    }
+
+    private sealed class SimpleTextInputWindow : Window
+    {
+        private readonly System.Windows.Controls.TextBox _textBox;
+
+        public SimpleTextInputWindow(string title, string label)
+        {
+            Title = title;
+            Width = 420;
+            Height = 180;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+            var root = new System.Windows.Controls.Grid { Margin = new Thickness(12) };
+            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+            Content = root;
+
+            root.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = label,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+
+            _textBox = new System.Windows.Controls.TextBox();
+            System.Windows.Controls.Grid.SetRow(_textBox, 1);
+            root.Children.Add(_textBox);
+
+            var buttons = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
+            var cancel = new System.Windows.Controls.Button
+            {
+                Content = "キャンセル",
+                MinWidth = 90,
+                IsCancel = true,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            buttons.Children.Add(cancel);
+            var save = new System.Windows.Controls.Button
+            {
+                Content = "保存",
+                MinWidth = 90,
+                IsDefault = true
+            };
+            save.Click += (_, _) => Save();
+            buttons.Children.Add(save);
+            System.Windows.Controls.Grid.SetRow(buttons, 2);
+            root.Children.Add(buttons);
+        }
+
+        public string InputText { get; private set; } = string.Empty;
+
+        private void Save()
+        {
+            var value = (_textBox.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                System.Windows.MessageBox.Show(
+                    "名称を入力してください。",
+                    "MyLauncher2",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+                _textBox.Focus();
+                return;
+            }
+
+            InputText = value;
+            DialogResult = true;
+        }
     }
 
     private sealed record CategoryNode(string Key, string Label);

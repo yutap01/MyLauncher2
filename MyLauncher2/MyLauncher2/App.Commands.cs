@@ -59,12 +59,19 @@ public partial class App
         var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
 
         // 既存データへカテゴリ階層を補完する
-        EnrichCommandsFromSeedCatalog(_commandsDocument, seedCatalog);
+        var enriched = EnrichCommandsFromSeedCatalog(_commandsDocument, seedCatalog);
 
         // コマンドが空の場合のみ固定データを投入し、初期状態を永続化する
         if (_commandsDocument.Commands.Count == 0)
         {
             ApplySeedCatalogToMemory(seedCatalog, _commandsDocument);
+            enriched = true;
+        }
+
+        // カテゴリ定義をシードと既存コマンドから補完する
+        var categoriesUpdated = EnsureCategoryDefinitions(_commandsDocument, seedCatalog);
+        if (enriched || categoriesUpdated)
+        {
             PersistCommandsWithBackup();
         }
     }
@@ -84,11 +91,118 @@ public partial class App
     }
 
     /// <summary>
+    /// 大分類定義のスナップショットを取得します。
+    /// </summary>
+    public IReadOnlyList<CommandMajorCategory> GetMajorCategoriesSnapshot()
+    {
+        if (_commandsDocument is null)
+        {
+            return Array.Empty<CommandMajorCategory>();
+        }
+
+        return _commandsDocument.MajorCategories
+            .Select(item => new CommandMajorCategory { Id = item.Id, Name = item.Name })
+            .ToList();
+    }
+
+    /// <summary>
+    /// 小分類定義のスナップショットを取得します。
+    /// </summary>
+    public IReadOnlyList<CommandMinorCategory> GetMinorCategoriesSnapshot()
+    {
+        if (_commandsDocument is null)
+        {
+            return Array.Empty<CommandMinorCategory>();
+        }
+
+        return _commandsDocument.MinorCategories
+            .Select(item => new CommandMinorCategory
+            {
+                Id = item.Id,
+                MajorCategoryId = item.MajorCategoryId,
+                Name = item.Name
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// 大分類を追加して保存します。
+    /// </summary>
+    public bool AddMajorCategoryAndSave(string name)
+    {
+        if (_commandsDocument is null)
+        {
+            return false;
+        }
+
+        var trimmed = name?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return false;
+        }
+
+        if (_commandsDocument.MajorCategories.Any(item => string.Equals(item.Name, trimmed, StringComparison.CurrentCulture)))
+        {
+            return false;
+        }
+
+        _commandsDocument.MajorCategories.Add(new CommandMajorCategory
+        {
+            Id = NormalizeCategoryId("maj", trimmed),
+            Name = trimmed
+        });
+
+        PersistCommandsWithBackup();
+        return true;
+    }
+
+    /// <summary>
+    /// 指定大分類に小分類を追加して保存します。
+    /// </summary>
+    public bool AddMinorCategoryAndSave(string majorCategoryId, string name)
+    {
+        if (_commandsDocument is null)
+        {
+            return false;
+        }
+
+        var normalizedMajorId = majorCategoryId?.Trim();
+        var trimmedName = name?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedMajorId) || string.IsNullOrWhiteSpace(trimmedName))
+        {
+            return false;
+        }
+
+        var major = _commandsDocument.MajorCategories.FirstOrDefault(item => string.Equals(item.Id, normalizedMajorId, StringComparison.OrdinalIgnoreCase));
+        if (major is null)
+        {
+            return false;
+        }
+
+        if (_commandsDocument.MinorCategories.Any(item =>
+            string.Equals(item.MajorCategoryId, normalizedMajorId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Name, trimmedName, StringComparison.CurrentCulture)))
+        {
+            return false;
+        }
+
+        _commandsDocument.MinorCategories.Add(new CommandMinorCategory
+        {
+            Id = NormalizeCategoryId("min", $"{major.Name}-{trimmedName}"),
+            MajorCategoryId = normalizedMajorId,
+            Name = trimmedName
+        });
+
+        PersistCommandsWithBackup();
+        return true;
+    }
+
+    /// <summary>
     /// 既存コマンドへシード定義の大分類・小分類情報を補完します。
     /// </summary>
     /// <param name="targetDocument">補完対象ドキュメント。</param>
     /// <param name="catalog">シードカタログ。</param>
-    private void EnrichCommandsFromSeedCatalog(CommandsDocument targetDocument, LauncherSeedCatalog catalog)
+    private static bool EnrichCommandsFromSeedCatalog(CommandsDocument targetDocument, LauncherSeedCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(targetDocument);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -117,10 +231,7 @@ public partial class App
             updated |= ApplySeedHierarchyForCommand(command, majorById, minorById, minorIdsByCommandId);
         }
 
-        if (updated)
-        {
-            PersistCommandsWithBackup();
-        }
+        return updated;
     }
 
     /// <summary>
@@ -233,6 +344,123 @@ public partial class App
     }
 
     /// <summary>
+    /// カテゴリ定義をシードと既存コマンドから補完します。
+    /// </summary>
+    private static bool EnsureCategoryDefinitions(CommandsDocument document, LauncherSeedCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        var changed = false;
+
+        document.MajorCategories ??= new List<CommandMajorCategory>();
+        document.MinorCategories ??= new List<CommandMinorCategory>();
+
+        foreach (var major in catalog.MajorCategories)
+        {
+            if (document.MajorCategories.Any(item => string.Equals(item.Id, major.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            document.MajorCategories.Add(new CommandMajorCategory { Id = major.Id, Name = major.Name });
+            changed = true;
+        }
+
+        foreach (var minor in catalog.MinorCategories)
+        {
+            if (document.MinorCategories.Any(item => string.Equals(item.Id, minor.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            document.MinorCategories.Add(new CommandMinorCategory
+            {
+                Id = minor.Id,
+                MajorCategoryId = minor.MajorCategoryId,
+                Name = minor.Name
+            });
+            changed = true;
+        }
+
+        foreach (var command in document.Commands)
+        {
+            if (command is null || string.IsNullOrWhiteSpace(command.MajorCategoryName))
+            {
+                continue;
+            }
+
+            var majorId = command.MajorCategoryId;
+            if (string.IsNullOrWhiteSpace(majorId))
+            {
+                majorId = NormalizeCategoryId("maj", command.MajorCategoryName);
+                command.MajorCategoryId = majorId;
+                changed = true;
+            }
+
+            var major = document.MajorCategories.FirstOrDefault(item => string.Equals(item.Id, majorId, StringComparison.OrdinalIgnoreCase));
+            if (major is null)
+            {
+                document.MajorCategories.Add(new CommandMajorCategory { Id = majorId, Name = command.MajorCategoryName });
+                changed = true;
+            }
+
+            for (var index = 0; index < command.MinorCategoryNames.Count; index++)
+            {
+                var minorName = command.MinorCategoryNames[index];
+                if (string.IsNullOrWhiteSpace(minorName))
+                {
+                    continue;
+                }
+
+                var minorId = index < command.MinorCategoryIds.Count && !string.IsNullOrWhiteSpace(command.MinorCategoryIds[index])
+                    ? command.MinorCategoryIds[index]
+                    : NormalizeCategoryId("min", $"{command.MajorCategoryName}-{minorName}");
+
+                if (index >= command.MinorCategoryIds.Count)
+                {
+                    command.MinorCategoryIds.Add(minorId);
+                    changed = true;
+                }
+
+                if (document.MinorCategories.Any(item => string.Equals(item.Id, minorId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                document.MinorCategories.Add(new CommandMinorCategory
+                {
+                    Id = minorId,
+                    MajorCategoryId = majorId,
+                    Name = minorName
+                });
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// 表示名から保存用カテゴリ ID を生成します。
+    /// </summary>
+    private static string NormalizeCategoryId(string prefix, string rawName)
+    {
+        var sanitized = new string(rawName
+            .Trim()
+            .ToLowerInvariant()
+            .Where(character => char.IsAsciiLetterOrDigit(character) || character == '-')
+            .ToArray());
+
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            sanitized = Guid.NewGuid().ToString("N")[..8];
+        }
+
+        return $"{prefix}-{sanitized}";
+    }
+
+    /// <summary>
     /// コマンドを追加し、毎回 <c>Commands.json</c> の保存と1世代バックアップ更新を行います。
     /// </summary>
     /// <param name="command">追加するコマンド。</param>
@@ -247,6 +475,7 @@ public partial class App
 
         // メモリ上の定義を更新した直後にバックアップ付きで永続化する
         _commandsDocument.Commands.Add(command);
+        EnsureCategoryDefinitions(_commandsDocument, _seedCatalog ?? LauncherSeedDataProvider.CreateCatalog());
         PersistCommandsWithBackup();
         RefreshCommandListViewModel();
     }
@@ -276,6 +505,7 @@ public partial class App
 
         // 差し替え完了後に設定とバックアップを更新する
         _commandsDocument.Commands[index] = command;
+        EnsureCategoryDefinitions(_commandsDocument, _seedCatalog ?? LauncherSeedDataProvider.CreateCatalog());
         PersistCommandsWithBackup();
 
         // 更新前後のコマンドから抽出したパス双方のキャッシュを無効化する

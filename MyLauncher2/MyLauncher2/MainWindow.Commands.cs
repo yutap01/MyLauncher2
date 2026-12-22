@@ -136,11 +136,30 @@ public partial class MainWindow
 
     private void OnEditMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
     {
-        System.Windows.MessageBox.Show(
-            "編集ダイアログは次フェーズで接続します。",
-            "MyLauncher2",
-            System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Information);
+        if (sender is not System.Windows.Controls.MenuItem { Tag: LauncherCommand command })
+        {
+            return;
+        }
+
+        if (System.Windows.Application.Current is not App app)
+        {
+            return;
+        }
+
+        SuppressHideOnDeactivate(true);
+        try
+        {
+            var saved = app.OpenCommandEditorFromUi(this, command);
+            if (saved && CommandListBox.Items.Contains(command))
+            {
+                CommandListBox.SelectedItem = command;
+            }
+        }
+        finally
+        {
+            SuppressHideOnDeactivate(false);
+            FocusCodeInputBox(selectAll: true, clearText: false);
+        }
     }
 
     private void OnDeleteMenuItemClick(object sender, System.Windows.RoutedEventArgs e)

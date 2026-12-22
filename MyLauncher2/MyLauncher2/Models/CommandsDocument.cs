@@ -33,6 +33,18 @@ public sealed class CommandsDocument
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
+    /// 大分類定義一覧を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("majorCategories")]
+    public List<CommandMajorCategory> MajorCategories { get; set; } = new();
+
+    /// <summary>
+    /// 小分類定義一覧を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("minorCategories")]
+    public List<CommandMinorCategory> MinorCategories { get; set; } = new();
+
+    /// <summary>
     /// 登録済みコマンド一覧を取得または設定します。
     /// </summary>
     [JsonPropertyName("commands")]
