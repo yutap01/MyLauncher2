@@ -4,7 +4,7 @@ using System.Windows.Input;
 namespace MyLauncher2.Views
 {
     /// <summary>
-    /// ランチャーウィンドウのフォーカス制御および Esc / Space 非表示操作を担当します。
+    /// ランチャーウィンドウのフォーカス制御および Esc 操作を担当します。
     /// </summary>
     public partial class MainWindow : Window
     {
@@ -47,7 +47,7 @@ namespace MyLauncher2.Views
         #region キーボード操作
 
         /// <summary>
-        /// ウィンドウのキー押下を前処理し、Esc / Space による非表示を制御します。
+        /// ウィンドウのキー押下を前処理し、Escape による非表示を制御します。
         /// </summary>
         /// <param name="e">キーボードイベント引数。</param>
         protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
@@ -74,25 +74,7 @@ namespace MyLauncher2.Views
                 return;
             }
 
-            if (e.Key == Key.Space && !IsTextInputFocused())
-            {
-                // 検索ボックス外での Space のみ非表示として扱う
-                Hide();
-                e.Handled = true;
-                return;
-            }
-
             base.OnPreviewKeyDown(e);
-        }
-
-        /// <summary>
-        /// テキスト入力コントロールにフォーカスがあるかを判定します。
-        /// </summary>
-        /// <returns>入力フォーカス中の場合は <c>true</c>。</returns>
-        private bool IsTextInputFocused()
-        {
-            // 検索ボックスや編集欄フォーカス中は空白入力を優先する
-            return Keyboard.FocusedElement is System.Windows.Controls.TextBox;
         }
 
         #endregion

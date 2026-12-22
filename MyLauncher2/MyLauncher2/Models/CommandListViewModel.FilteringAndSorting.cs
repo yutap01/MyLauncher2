@@ -29,12 +29,12 @@ namespace MyLauncher2.ViewModels
                 return Array.Empty<LauncherCommand>();
             }
 
-            // 検索キーワードを正規化してフィルタ条件を組み立てる
-            var normalizedQuery = searchText?.Trim();
-            var hasQuery = !string.IsNullOrWhiteSpace(normalizedQuery);
+            // CodeInputBox の 1〜2 文字コードを正規化してフィルタ条件を組み立てる
+            var normalizedCode = NormalizeCodeQuery(searchText);
+            var hasCode = !string.IsNullOrWhiteSpace(normalizedCode);
 
             var filtered = commands.Where(command =>
-                command is not null && MatchesSearchQuery(command, normalizedQuery!, hasQuery));
+                command is not null && MatchesCodeQuery(command, normalizedCode!, hasCode));
 
             // 使用統計（UsageCount → LastUsedAt → Title）を優先して並び替える
             var ordered = filtered
@@ -47,33 +47,49 @@ namespace MyLauncher2.ViewModels
         }
 
         /// <summary>
-        /// 指定したコマンドが検索キーワードに一致するかを判定します。
+        /// 指定したコマンドがコード入力に一致するかを判定します。
         /// </summary>
-        private static bool MatchesSearchQuery(
+        private static bool MatchesCodeQuery(
             LauncherCommand command,
-            string normalizedQuery,
-            bool hasQuery)
+            string normalizedCode,
+            bool hasCode)
         {
-            // 検索語が空ならすべて一致扱いとする
-            if (!hasQuery)
+            // コード入力が空ならすべて一致扱いとする
+            if (!hasCode)
             {
                 return true;
             }
 
-            // 主要フィールドに対して大文字小文字を区別しない部分一致を行う
-            return ContainsIgnoreCase(command.Title, normalizedQuery)
-                || ContainsIgnoreCase(command.Target, normalizedQuery)
-                || ContainsIgnoreCase(command.Arguments, normalizedQuery)
-                || ContainsIgnoreCase(command.ShortcutHint, normalizedQuery);
+            var commandCode = NormalizeCodeQuery(command.ShortcutHint);
+            if (string.IsNullOrWhiteSpace(commandCode))
+            {
+                return false;
+            }
+
+            // 1文字入力時は前方一致、2文字入力時は完全一致で絞り込む
+            return normalizedCode.Length == 1
+                ? commandCode.StartsWith(normalizedCode, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(commandCode, normalizedCode, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
-        /// 文字列に指定の部分文字列が含まれるかを判定します。
+        /// 1〜2 文字コード入力を正規化します。
         /// </summary>
-        private static bool ContainsIgnoreCase(string? source, string value)
+        private static string NormalizeCodeQuery(string? value)
         {
-            return !string.IsNullOrEmpty(source)
-                && source.Contains(value, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            var normalized = new string(value
+                .Trim()
+                .ToUpperInvariant()
+                .Where(char.IsAsciiLetter)
+                .Take(2)
+                .ToArray());
+
+            return normalized;
         }
 
         /// <summary>

@@ -56,10 +56,13 @@ public partial class App
         var document = _commandStoreService.Load() ?? new CommandsDocument();
         _commandsDocument = document;
 
+        // 既存データのコードヒント欠損を補完する
+        var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
+        BackfillShortcutHintsFromSeedCatalog(_commandsDocument, seedCatalog);
+
         // コマンドが空の場合のみ固定データを投入し、初期状態を永続化する
         if (_commandsDocument.Commands.Count == 0)
         {
-            var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
             ApplySeedCatalogToMemory(seedCatalog, _commandsDocument);
             PersistCommandsWithBackup();
         }
@@ -77,6 +80,41 @@ public partial class App
         }
 
         return _commandsDocument.Commands.ToList();
+    }
+
+    /// <summary>
+    /// 既存コマンドのコードヒント欠損をシード定義から補完します。
+    /// </summary>
+    /// <param name="targetDocument">補完対象ドキュメント。</param>
+    /// <param name="catalog">シードカタログ。</param>
+    private void BackfillShortcutHintsFromSeedCatalog(CommandsDocument targetDocument, LauncherSeedCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(targetDocument);
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        var codeByCommandId = catalog.Commands
+            .Where(item => !string.IsNullOrWhiteSpace(item.Command.Id))
+            .ToDictionary(item => item.Command.Id, item => item.Code.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
+
+        var updated = false;
+        foreach (var command in targetDocument.Commands)
+        {
+            if (command is null || !string.IsNullOrWhiteSpace(command.ShortcutHint))
+            {
+                continue;
+            }
+
+            if (codeByCommandId.TryGetValue(command.Id, out var code))
+            {
+                command.ShortcutHint = code;
+                updated = true;
+            }
+        }
+
+        if (updated)
+        {
+            PersistCommandsWithBackup();
+        }
     }
 
     /// <summary>
@@ -98,6 +136,11 @@ public partial class App
         {
             if (existingIds.Add(item.Command.Id))
             {
+                if (string.IsNullOrWhiteSpace(item.Command.ShortcutHint))
+                {
+                    item.Command.ShortcutHint = item.Code.Trim().ToUpperInvariant();
+                }
+
                 targetDocument.Commands.Add(item.Command);
             }
         }
