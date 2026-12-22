@@ -122,10 +122,10 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                                    <Setter TargetName="EntryBorder" Property="Background" Value="#2D4F8DFF" />
+                                    <Setter TargetName="EntryBorder" Property="Background" Value="#D9E7FF" />
                                     <Setter TargetName="EntryBorder" Property="BorderBrush" Value="#4F8DFF" />
-                                    <Setter TargetName="EntryLabel" Property="Foreground" Value="White" />
-                                    <Setter TargetName="EntryLabel" Property="FontWeight" Value="SemiBold" />
+                                    <Setter TargetName="EntryLabel" Property="Foreground" Value="Black" />
+                                    <Setter TargetName="EntryLabel" Property="FontWeight" Value="Bold" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -172,10 +172,10 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                                    <Setter TargetName="EntryBorder" Property="Background" Value="#2D4F8DFF" />
+                                    <Setter TargetName="EntryBorder" Property="Background" Value="#D9E7FF" />
                                     <Setter TargetName="EntryBorder" Property="BorderBrush" Value="#4F8DFF" />
-                                    <Setter TargetName="EntryLabel" Property="Foreground" Value="White" />
-                                    <Setter TargetName="EntryLabel" Property="FontWeight" Value="SemiBold" />
+                                    <Setter TargetName="EntryLabel" Property="Foreground" Value="Black" />
+                                    <Setter TargetName="EntryLabel" Property="FontWeight" Value="Bold" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -208,7 +208,7 @@
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#3B4F8DFF" />
+                            <Setter Property="Background" Value="#D9E7FF" />
                             <Setter Property="BorderBrush" Value="#2E6BF0" />
                             <Setter Property="BorderThickness" Value="2" />
                         </Trigger>
@@ -278,14 +278,23 @@
                     </Grid>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                            <Setter TargetName="CommandCodeText" Property="Foreground" Value="White" />
-                            <Setter TargetName="CommandTitleText" Property="Foreground" Value="White" />
-                            <Setter TargetName="CommandMinorText" Property="Foreground" Value="#E6FFFFFF" />
-                            <Setter TargetName="CommandKindBorder" Property="Background" Value="#4DFFFFFF" />
-                            <Setter TargetName="CommandKindBorder" Property="BorderBrush" Value="#E6FFFFFF" />
-                            <Setter TargetName="CommandKindText" Property="Foreground" Value="White" />
-                            <Setter TargetName="CommandUsageText" Property="Foreground" Value="White" />
-                            <Setter TargetName="CommandChevronText" Property="Foreground" Value="White" />
+                            <Setter TargetName="CommandCodeText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandCodeText" Property="FontWeight" Value="Bold" />
+                            <Setter TargetName="CommandCodeText" Property="Opacity" Value="1" />
+                            <Setter TargetName="CommandTitleText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandTitleText" Property="FontWeight" Value="Bold" />
+                            <Setter TargetName="CommandMinorText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandMinorText" Property="FontWeight" Value="Bold" />
+                            <Setter TargetName="CommandMinorText" Property="Opacity" Value="1" />
+                            <Setter TargetName="CommandKindBorder" Property="Background" Value="#F2F6FF" />
+                            <Setter TargetName="CommandKindBorder" Property="BorderBrush" Value="#2E6BF0" />
+                            <Setter TargetName="CommandKindText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandKindText" Property="FontWeight" Value="Bold" />
+                            <Setter TargetName="CommandKindText" Property="Opacity" Value="1" />
+                            <Setter TargetName="CommandUsageText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandUsageText" Property="FontWeight" Value="Bold" />
+                            <Setter TargetName="CommandChevronText" Property="Foreground" Value="Black" />
+                            <Setter TargetName="CommandChevronText" Property="FontWeight" Value="Bold" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
