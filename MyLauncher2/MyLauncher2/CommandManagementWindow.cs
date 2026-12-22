@@ -17,6 +17,7 @@ public sealed class CommandManagementWindow : Window
     private const string CategoryKeyUnclassified = "UNCAT";
 
     private readonly Func<IReadOnlyList<LauncherCommand>> _snapshotProvider;
+    private readonly Func<Window, LauncherCommand?, bool> _openEditorAction;
     private readonly Action<LauncherCommand> _deleteAction;
     private readonly CommandUsageStatsStoreService? _usageStatsStore;
 
@@ -37,10 +38,12 @@ public sealed class CommandManagementWindow : Window
     /// </summary>
     public CommandManagementWindow(
         Func<IReadOnlyList<LauncherCommand>> snapshotProvider,
+        Func<Window, LauncherCommand?, bool> openEditorAction,
         Action<LauncherCommand> deleteAction,
         CommandUsageStatsStoreService? usageStatsStore)
     {
         _snapshotProvider = snapshotProvider ?? throw new ArgumentNullException(nameof(snapshotProvider));
+        _openEditorAction = openEditorAction ?? throw new ArgumentNullException(nameof(openEditorAction));
         _deleteAction = deleteAction ?? throw new ArgumentNullException(nameof(deleteAction));
         _usageStatsStore = usageStatsStore;
 
@@ -151,22 +154,20 @@ public sealed class CommandManagementWindow : Window
         var addButton = new System.Windows.Controls.Button
         {
             Content = "+ 新規追加",
-            IsEnabled = false,
-            ToolTip = "コマンド登録ダイアログは次フェーズで接続します。",
             MinWidth = 96,
             Margin = new Thickness(0, 0, 8, 0)
         };
+        addButton.Click += (_, _) => AddCommand();
         System.Windows.Controls.Grid.SetColumn(addButton, 3);
         toolbar.Children.Add(addButton);
 
         var editButton = new System.Windows.Controls.Button
         {
             Content = "編集...",
-            IsEnabled = false,
-            ToolTip = "コマンド編集ダイアログは次フェーズで接続します。",
             MinWidth = 80,
             Margin = new Thickness(0, 0, 8, 0)
         };
+        editButton.Click += (_, _) => EditSelectedCommand();
         System.Windows.Controls.Grid.SetColumn(editButton, 4);
         toolbar.Children.Add(editButton);
 
@@ -201,6 +202,7 @@ public sealed class CommandManagementWindow : Window
         _dataGrid.Columns.Add(new System.Windows.Controls.DataGridTextColumn { Header = "コード", Binding = new System.Windows.Data.Binding(nameof(CommandRow.Code)), Width = new System.Windows.Controls.DataGridLength(1, System.Windows.Controls.DataGridLengthUnitType.Auto) });
         _dataGrid.Columns.Add(new System.Windows.Controls.DataGridTextColumn { Header = "所属", Binding = new System.Windows.Data.Binding(nameof(CommandRow.CategorySummary)), Width = new System.Windows.Controls.DataGridLength(2, System.Windows.Controls.DataGridLengthUnitType.Star) });
         _dataGrid.Columns.Add(new System.Windows.Controls.DataGridTextColumn { Header = "回数", Binding = new System.Windows.Data.Binding(nameof(CommandRow.UsageCount)), Width = new System.Windows.Controls.DataGridLength(1, System.Windows.Controls.DataGridLengthUnitType.Auto) });
+        _dataGrid.MouseDoubleClick += (_, _) => EditSelectedCommand();
         System.Windows.Controls.Grid.SetRow(_dataGrid, 2);
         rightPanel.Children.Add(_dataGrid);
 
@@ -336,6 +338,29 @@ public sealed class CommandManagementWindow : Window
         }
 
         _selectionTextBlock.Text = $"表示件数: {_rows.Count} 件";
+    }
+
+    private void AddCommand()
+    {
+        var saved = _openEditorAction(this, null);
+        if (saved)
+        {
+            ReloadData();
+        }
+    }
+
+    private void EditSelectedCommand()
+    {
+        if (_dataGrid.SelectedItem is not CommandRow selectedRow)
+        {
+            return;
+        }
+
+        var saved = _openEditorAction(this, selectedRow.Command);
+        if (saved)
+        {
+            ReloadData();
+        }
     }
 
     private void DeleteSelectedCommand()

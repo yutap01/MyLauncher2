@@ -134,6 +134,18 @@ public partial class App
     }
 
     /// <summary>
+    /// メイン画面または管理画面からコマンド編集ダイアログを開きます。
+    /// </summary>
+    /// <param name="owner">親ウィンドウ。</param>
+    /// <param name="editingCommand">編集対象。<c>null</c> の場合は新規追加。</param>
+    /// <returns>保存が実行された場合は <c>true</c>。</returns>
+    public bool OpenCommandEditorFromUi(Window owner, LauncherCommand? editingCommand)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        return OpenCommandEditorDialog(owner, editingCommand);
+    }
+
+    /// <summary>
     /// メイン画面から設定ダイアログを開きます。
     /// </summary>
     /// <param name="owner">親ウィンドウ。</param>
@@ -168,6 +180,7 @@ public partial class App
             var targetOwner = owner ?? _mainWindow;
             var dialog = new CommandManagementWindow(
                 GetCommandsSnapshot,
+                OpenCommandEditorFromUi,
                 DeleteCommandFromUi,
                 UsageStatsStore)
             {
@@ -200,6 +213,182 @@ public partial class App
                 "MyLauncher2",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// コマンド登録・編集ダイアログを表示します。
+    /// </summary>
+    /// <param name="owner">親ウィンドウ。</param>
+    /// <param name="editingCommand">編集対象。<c>null</c> の場合は新規追加。</param>
+    /// <returns>保存が実行された場合は <c>true</c>。</returns>
+    private bool OpenCommandEditorDialog(Window? owner, LauncherCommand? editingCommand)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            return Dispatcher.Invoke(() => OpenCommandEditorDialog(owner, editingCommand));
+        }
+
+        try
+        {
+            var targetOwner = owner ?? _mainWindow;
+            var dialog = new CommandEditorWindow(
+                editingCommand,
+                BuildCommandEditorCategories())
+            {
+                Owner = targetOwner
+            };
+
+            if (dialog.ShowDialog() != true || dialog.SavedCommand is null)
+            {
+                return false;
+            }
+
+            var savedCommand = dialog.SavedCommand;
+            if (editingCommand is null)
+            {
+                AddCommandAndSave(savedCommand);
+                return true;
+            }
+
+            return UpdateCommandAndSave(savedCommand);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                $"コマンド編集画面を開けませんでした。{Environment.NewLine}{ex.Message}",
+                "MyLauncher2",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// コマンド編集ダイアログ向けカテゴリ候補を構築します。
+    /// </summary>
+    private IReadOnlyList<CommandEditorWindow.CategoryMajorOption> BuildCommandEditorCategories()
+    {
+        var majorBuilder = new Dictionary<string, CategoryBuildBucket>(StringComparer.OrdinalIgnoreCase);
+
+        var catalog = _seedCatalog;
+        if (catalog is not null)
+        {
+            foreach (var major in catalog.MajorCategories)
+            {
+                var key = ResolveCategoryKey(major.Id, major.Name);
+                if (!majorBuilder.TryGetValue(key, out var bucket))
+                {
+                    bucket = new CategoryBuildBucket(major.Id, major.Name);
+                    majorBuilder[key] = bucket;
+                }
+
+                foreach (var minor in catalog.MinorCategories.Where(item => string.Equals(item.MajorCategoryId, major.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    bucket.AddMinor(minor.Id, minor.Name);
+                }
+            }
+        }
+
+        foreach (var command in GetCommandsSnapshot())
+        {
+            var majorName = command.MajorCategoryName;
+            if (string.IsNullOrWhiteSpace(majorName))
+            {
+                continue;
+            }
+
+            var key = ResolveCategoryKey(command.MajorCategoryId, majorName);
+            if (!majorBuilder.TryGetValue(key, out var bucket))
+            {
+                bucket = new CategoryBuildBucket(
+                    string.IsNullOrWhiteSpace(command.MajorCategoryId) ? NormalizeCategoryId("maj", majorName) : command.MajorCategoryId!,
+                    majorName);
+                majorBuilder[key] = bucket;
+            }
+
+            for (var index = 0; index < command.MinorCategoryNames.Count; index++)
+            {
+                var minorName = command.MinorCategoryNames[index];
+                if (string.IsNullOrWhiteSpace(minorName))
+                {
+                    continue;
+                }
+
+                var minorId = index < command.MinorCategoryIds.Count && !string.IsNullOrWhiteSpace(command.MinorCategoryIds[index])
+                    ? command.MinorCategoryIds[index]
+                    : NormalizeCategoryId("min", $"{majorName}-{minorName}");
+
+                bucket.AddMinor(minorId, minorName);
+            }
+        }
+
+        return majorBuilder.Values
+            .OrderBy(bucket => bucket.Name, StringComparer.CurrentCulture)
+            .Select(bucket => new CommandEditorWindow.CategoryMajorOption(
+                bucket.Id,
+                bucket.Name,
+                bucket.Minors
+                    .OrderBy(minor => minor.Value, StringComparer.CurrentCulture)
+                    .Select(minor => new CommandEditorWindow.CategoryMinorOption(minor.Key, minor.Value))
+                    .ToList()))
+            .ToList();
+    }
+
+    /// <summary>
+    /// カテゴリ識別子と表示名から辞書キーを構築します。
+    /// </summary>
+    private static string ResolveCategoryKey(string? categoryId, string categoryName)
+    {
+        return !string.IsNullOrWhiteSpace(categoryId)
+            ? categoryId
+            : NormalizeCategoryId("maj", categoryName);
+    }
+
+    /// <summary>
+    /// 表示名から保存用カテゴリ ID を生成します。
+    /// </summary>
+    private static string NormalizeCategoryId(string prefix, string rawName)
+    {
+        var sanitized = new string(rawName
+            .Trim()
+            .ToLowerInvariant()
+            .Where(character => char.IsAsciiLetterOrDigit(character) || character == '-')
+            .ToArray());
+
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            sanitized = Guid.NewGuid().ToString("N")[..8];
+        }
+
+        return $"{prefix}-{sanitized}";
+    }
+
+    /// <summary>
+    /// カテゴリ候補構築時に利用する可変バケット。
+    /// </summary>
+    private sealed class CategoryBuildBucket
+    {
+        public CategoryBuildBucket(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public string Id { get; }
+
+        public string Name { get; }
+
+        public Dictionary<string, string> Minors { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public void AddMinor(string id, string name)
+        {
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            Minors.TryAdd(id, name);
         }
     }
 
