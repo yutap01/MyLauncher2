@@ -19,6 +19,7 @@ public partial class App : Application
     private const string CommandsFileName = "Commands.json";
     private const string TriggersFileName = "Triggers.json";
     private const string UsageStatsFileName = "UsageStats.json";
+    private const string LauncherViewSettingsFileName = "LauncherViewSettings.json";
 
     #endregion
 

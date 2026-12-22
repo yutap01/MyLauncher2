@@ -11,6 +11,10 @@
         MaxHeight="900"
         ResizeMode="CanResizeWithGrip">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </Window.Resources>
+
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -189,117 +193,148 @@
                    FontWeight="SemiBold"
                    Text="コマンド一覧" />
 
-        <ListBox x:Name="CommandListBox"
-                 Grid.Row="3"
-                 ItemsSource="{Binding VisibleCommands}"
-                 HorizontalContentAlignment="Stretch"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 SelectionChanged="CommandListBox_SelectionChanged"
-                 PreviewMouseLeftButtonUp="CommandListBox_PreviewMouseLeftButtonUp"
-                 PreviewKeyDown="CommandListBox_PreviewKeyDown"
-                 ContextMenuOpening="CommandListBox_ContextMenuOpening">
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="BorderBrush" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="Margin" Value="0,1,0,1" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#D9E7FF" />
-                            <Setter Property="BorderBrush" Value="#2E6BF0" />
-                            <Setter Property="BorderThickness" Value="2" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ContextMenu>
-                <ContextMenu />
-            </ListBox.ContextMenu>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Grid Margin="6,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="62" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="120" />
-                            <ColumnDefinition Width="64" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+        <Grid Grid.Row="3" Grid.IsSharedSizeScope="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                        <Image Grid.Column="0"
-                               Width="24"
-                               Height="24"
-                               Margin="0,0,10,0"
-                               VerticalAlignment="Center"
-                               Source="{Binding IconPath}" />
+            <Border Grid.Row="0" BorderBrush="#44000000" BorderThickness="1" Background="#12000000" Padding="6,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ColIcon" />
+                        <ColumnDefinition Width="70" SharedSizeGroup="ColCode" />
+                        <ColumnDefinition Width="*" SharedSizeGroup="ColTitle" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ColKind" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ColUsage" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ColLastUsed" />
+                    </Grid.ColumnDefinitions>
 
-                        <TextBlock x:Name="CommandCodeText"
-                                   Grid.Column="1"
-                                   VerticalAlignment="Center"
-                                   Text="{Binding ShortcutHint}"
-                                   FontFamily="Consolas, Meiryo UI"
-                                   FontWeight="SemiBold"
-                                   Opacity="0.85" />
+                    <TextBlock Grid.Column="0" Margin="0,0,10,0" Text="" />
+                    <TextBlock Grid.Column="1" FontWeight="Bold" Text="コード" />
+                    <TextBlock Grid.Column="2" FontWeight="Bold" Text="タイトル" />
+                    <TextBlock Grid.Column="3" FontWeight="Bold" Text="種別" Visibility="{Binding ShowCommandTypeColumn, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <TextBlock Grid.Column="4" FontWeight="Bold" Text="回数" Visibility="{Binding ShowUsageCountColumn, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <TextBlock Grid.Column="5" FontWeight="Bold" Text="最終実行日時" Visibility="{Binding ShowLastUsedAtColumn, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+            </Border>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="CommandTitleText" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CommandMinorText" Margin="8,0,0,0" Opacity="0.6" Text="{Binding MinorCategoryDisplay}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+            <ListBox x:Name="CommandListBox"
+                     Grid.Row="1"
+                     ItemsSource="{Binding VisibleCommands}"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="CommandListBox_SelectionChanged"
+                     PreviewMouseLeftButtonUp="CommandListBox_PreviewMouseLeftButtonUp"
+                     PreviewKeyDown="CommandListBox_PreviewKeyDown"
+                     ContextMenuOpening="CommandListBox_ContextMenuOpening">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Margin" Value="0,1,0,1" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#D9E7FF" />
+                                <Setter Property="BorderBrush" Value="#2E6BF0" />
+                                <Setter Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ContextMenu>
+                    <ContextMenu />
+                </ListBox.ContextMenu>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="#22000000" BorderThickness="0,0,0,1" Padding="6,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ColIcon" />
+                                    <ColumnDefinition Width="70" SharedSizeGroup="ColCode" />
+                                    <ColumnDefinition Width="*" SharedSizeGroup="ColTitle" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ColKind" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ColUsage" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ColLastUsed" />
+                                </Grid.ColumnDefinitions>
 
-                        <Border x:Name="CommandKindBorder"
-                                Grid.Column="3"
-                                Margin="8,0,0,0"
-                                Padding="6,2"
-                                CornerRadius="4"
-                                Background="#1A000000"
-                                BorderBrush="#33000000"
-                                BorderThickness="1"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="CommandKindText" Text="{Binding Kind}" FontSize="11" Opacity="0.85" />
+                                <Image Grid.Column="0"
+                                       Width="24"
+                                       Height="24"
+                                       Margin="0,0,10,0"
+                                       VerticalAlignment="Center"
+                                       Source="{Binding IconPath}" />
+
+                                <TextBlock x:Name="CommandCodeText"
+                                           Grid.Column="1"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding ShortcutHint}"
+                                           FontFamily="Consolas, Meiryo UI"
+                                           FontWeight="SemiBold"
+                                           Opacity="0.85" />
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CommandTitleText" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="CommandMinorText" Margin="8,0,0,0" Opacity="0.6" Text="{Binding MinorCategoryDisplay}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <Border x:Name="CommandKindBorder"
+                                        Grid.Column="3"
+                                        Margin="4,0,0,0"
+                                        Padding="6,2"
+                                        CornerRadius="4"
+                                        Background="#1A000000"
+                                        BorderBrush="#33000000"
+                                        BorderThickness="1"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding DataContext.ShowCommandTypeColumn, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock x:Name="CommandKindText" Text="{Binding Kind}" FontSize="11" Opacity="0.85" />
+                                </Border>
+
+                                <TextBlock x:Name="CommandUsageText"
+                                           Grid.Column="4"
+                                           Margin="4,0,0,0"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Right"
+                                           Text="{Binding UsageCount, StringFormat={}{0}回}"
+                                           Visibility="{Binding DataContext.ShowUsageCountColumn, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <TextBlock x:Name="CommandLastUsedText"
+                                           Grid.Column="5"
+                                           Margin="4,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding LastUsedAt, StringFormat={}{0:yyyy/MM/dd HH:mm}, TargetNullValue=-}"
+                                           Visibility="{Binding DataContext.ShowLastUsedAtColumn, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
                         </Border>
-
-                        <TextBlock x:Name="CommandUsageText"
-                                   Grid.Column="4"
-                                   Margin="8,0,0,0"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Right"
-                                   Text="{Binding UsageCount, StringFormat={}{0}回}" />
-
-                        <TextBlock x:Name="CommandChevronText"
-                                   Grid.Column="5"
-                                   Margin="12,0,0,0"
-                                   VerticalAlignment="Center"
-                                   FontSize="13"
-                                   Text=">" />
-                    </Grid>
-                    <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                            <Setter TargetName="CommandCodeText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandCodeText" Property="FontWeight" Value="Bold" />
-                            <Setter TargetName="CommandCodeText" Property="Opacity" Value="1" />
-                            <Setter TargetName="CommandTitleText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandTitleText" Property="FontWeight" Value="Bold" />
-                            <Setter TargetName="CommandMinorText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandMinorText" Property="FontWeight" Value="Bold" />
-                            <Setter TargetName="CommandMinorText" Property="Opacity" Value="1" />
-                            <Setter TargetName="CommandKindBorder" Property="Background" Value="#F2F6FF" />
-                            <Setter TargetName="CommandKindBorder" Property="BorderBrush" Value="#2E6BF0" />
-                            <Setter TargetName="CommandKindText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandKindText" Property="FontWeight" Value="Bold" />
-                            <Setter TargetName="CommandKindText" Property="Opacity" Value="1" />
-                            <Setter TargetName="CommandUsageText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandUsageText" Property="FontWeight" Value="Bold" />
-                            <Setter TargetName="CommandChevronText" Property="Foreground" Value="Black" />
-                            <Setter TargetName="CommandChevronText" Property="FontWeight" Value="Bold" />
-                        </DataTrigger>
-                    </DataTemplate.Triggers>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                                <Setter TargetName="CommandCodeText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandCodeText" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="CommandCodeText" Property="Opacity" Value="1" />
+                                <Setter TargetName="CommandTitleText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandTitleText" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="CommandMinorText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandMinorText" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="CommandMinorText" Property="Opacity" Value="1" />
+                                <Setter TargetName="CommandKindBorder" Property="Background" Value="#F2F6FF" />
+                                <Setter TargetName="CommandKindBorder" Property="BorderBrush" Value="#2E6BF0" />
+                                <Setter TargetName="CommandKindText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandKindText" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="CommandKindText" Property="Opacity" Value="1" />
+                                <Setter TargetName="CommandUsageText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandUsageText" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="CommandLastUsedText" Property="Foreground" Value="Black" />
+                                <Setter TargetName="CommandLastUsedText" Property="FontWeight" Value="Bold" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
 
         <TextBlock Grid.Row="4"
                    Margin="0,8,0,0"

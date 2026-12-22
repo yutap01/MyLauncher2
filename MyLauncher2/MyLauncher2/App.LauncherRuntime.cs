@@ -20,6 +20,8 @@ public partial class App
     private CommandExecutionService? _commandExecutionService;
     private CommandListViewModel? _commandListViewModel;
     private TrayIconService? _trayIconService;
+    private LauncherViewSettingsStoreService? _launcherViewSettingsStore;
+    private LauncherViewSettings _launcherViewSettings = LauncherViewSettings.CreateDefault();
 
     /// <summary>
     /// コマンド実行と一覧表示のランタイム連携を初期化します。
@@ -28,6 +30,8 @@ public partial class App
     {
         _commandExecutionService = new CommandExecutionService(() => UsageStatsStore);
         _commandListViewModel = new CommandListViewModel(UsageStatsStore);
+        InitializeLauncherViewSettings();
+        ApplyLauncherViewSettings(_launcherViewSettings, persist: false);
         RefreshCommandListViewModel();
 
         var window = EnsureMainWindow();
@@ -57,6 +61,48 @@ public partial class App
     private void RefreshCommandListViewModel()
     {
         _commandListViewModel?.SetCommands(GetCommandsSnapshot());
+    }
+
+    /// <summary>
+    /// コマンド一覧表示設定を読み込みます。
+    /// </summary>
+    private void InitializeLauncherViewSettings()
+    {
+        _launcherViewSettingsStore ??= new LauncherViewSettingsStoreService(ResolveAppDataFilePath(LauncherViewSettingsFileName));
+        _launcherViewSettings = _launcherViewSettingsStore.LoadOrCreateDefault();
+    }
+
+    /// <summary>
+    /// コマンド一覧表示設定を ViewModel へ適用し、必要に応じて保存します。
+    /// </summary>
+    private void ApplyLauncherViewSettings(LauncherViewSettings settings, bool persist)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        _launcherViewSettings = CloneLauncherViewSettings(settings);
+        _commandListViewModel?.ApplyViewSettings(_launcherViewSettings);
+
+        if (persist)
+        {
+            _launcherViewSettingsStore ??= new LauncherViewSettingsStoreService(ResolveAppDataFilePath(LauncherViewSettingsFileName));
+            _launcherViewSettingsStore.Save(_launcherViewSettings);
+        }
+    }
+
+    /// <summary>
+    /// 表示設定のスナップショットを複製します。
+    /// </summary>
+    private static LauncherViewSettings CloneLauncherViewSettings(LauncherViewSettings source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        return new LauncherViewSettings
+        {
+            SchemaVersion = Math.Max(1, source.SchemaVersion),
+            ShowCommandTypeColumn = source.ShowCommandTypeColumn,
+            ShowUsageCountColumn = source.ShowUsageCountColumn,
+            ShowLastUsedAtColumn = source.ShowLastUsedAtColumn
+        };
     }
 
     /// <summary>
@@ -431,6 +477,7 @@ public partial class App
             var targetOwner = owner ?? _mainWindow;
             var dialog = new TriggerSettingsWindow(
                 CloneTriggerConfig(ResolveTriggerConfig()),
+                CloneLauncherViewSettings(_launcherViewSettings),
                 ResolveAppDataFilePath(CommandsFileName),
                 ResolveAppDataFilePath(TriggersFileName),
                 ResolveAppDataFilePath(UsageStatsFileName),
@@ -460,6 +507,7 @@ public partial class App
             }
 
             ApplyTriggerConfig(dialog.TriggerConfig);
+            ApplyLauncherViewSettings(dialog.ViewSettings, persist: true);
 
             if (dialog.ReloadIconCacheRequested)
             {

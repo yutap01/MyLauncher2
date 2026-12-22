@@ -30,6 +30,9 @@ namespace MyLauncher2.ViewModels
         private string _selectedMinorCategory = AllCategoryOption;
         private string _selectedSortOption = SortByUsageCount;
         private bool _isApplyingCodeSelection;
+        private bool _showCommandTypeColumn = true;
+        private bool _showUsageCountColumn = true;
+        private bool _showLastUsedAtColumn = true;
 
         #endregion
 
@@ -260,6 +263,60 @@ namespace MyLauncher2.ViewModels
             }
         }
 
+        /// <summary>
+        /// 種別列を表示するかを取得または設定します。
+        /// </summary>
+        public bool ShowCommandTypeColumn
+        {
+            get => _showCommandTypeColumn;
+            set
+            {
+                if (_showCommandTypeColumn == value)
+                {
+                    return;
+                }
+
+                _showCommandTypeColumn = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// 実行回数列を表示するかを取得または設定します。
+        /// </summary>
+        public bool ShowUsageCountColumn
+        {
+            get => _showUsageCountColumn;
+            set
+            {
+                if (_showUsageCountColumn == value)
+                {
+                    return;
+                }
+
+                _showUsageCountColumn = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// 最終実行日時列を表示するかを取得または設定します。
+        /// </summary>
+        public bool ShowLastUsedAtColumn
+        {
+            get => _showLastUsedAtColumn;
+            set
+            {
+                if (_showLastUsedAtColumn == value)
+                {
+                    return;
+                }
+
+                _showLastUsedAtColumn = value;
+                OnPropertyChanged();
+            }
+        }
+
         #endregion
 
         #region コマンド一覧操作
@@ -447,6 +504,32 @@ namespace MyLauncher2.ViewModels
             /// 表示ラベル。
             /// </summary>
             public string DisplayLabel => $"[{Code}] {Name}";
+        }
+
+        /// <summary>
+        /// 列表示設定を現在の ViewModel へ適用します。
+        /// </summary>
+        public void ApplyViewSettings(LauncherViewSettings settings)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+
+            ShowCommandTypeColumn = settings.ShowCommandTypeColumn;
+            ShowUsageCountColumn = settings.ShowUsageCountColumn;
+            ShowLastUsedAtColumn = settings.ShowLastUsedAtColumn;
+        }
+
+        /// <summary>
+        /// 現在の列表示設定をスナップショットとして取得します。
+        /// </summary>
+        public LauncherViewSettings BuildViewSettingsSnapshot()
+        {
+            return new LauncherViewSettings
+            {
+                SchemaVersion = 1,
+                ShowCommandTypeColumn = ShowCommandTypeColumn,
+                ShowUsageCountColumn = ShowUsageCountColumn,
+                ShowLastUsedAtColumn = ShowLastUsedAtColumn
+            };
         }
 
         #endregion

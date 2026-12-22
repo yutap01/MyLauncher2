@@ -51,6 +51,7 @@ namespace MyLauncher2.ViewModels
 
                 var effectiveUsageCount = GetEffectiveUsageCount(command, usageStatsStore);
                 command.UsageCount = (int)Math.Min(int.MaxValue, Math.Max(0, effectiveUsageCount));
+                command.LastUsedAt = GetEffectiveLastUsedAt(command, usageStatsStore);
             }
 
             var commandCodeQuery = normalizedCode.Length <= 2

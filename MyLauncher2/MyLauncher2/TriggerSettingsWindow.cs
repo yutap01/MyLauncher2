@@ -22,11 +22,19 @@ public sealed class TriggerSettingsWindow : Window
     private readonly System.Windows.Controls.TextBox _singleKeysTextBox;
     private readonly System.Windows.Controls.CheckBox _reloadCacheCheckBox;
     private readonly System.Windows.Controls.CheckBox _cleanupCacheCheckBox;
+    private readonly System.Windows.Controls.CheckBox _showLastUsedAtColumnCheckBox;
+    private readonly System.Windows.Controls.CheckBox _showCommandTypeColumnCheckBox;
+    private readonly System.Windows.Controls.CheckBox _showUsageCountColumnCheckBox;
 
     /// <summary>
     /// 編集後のトリガー設定。
     /// </summary>
     public ActionTriggerConfig TriggerConfig { get; private set; }
+
+    /// <summary>
+    /// 編集後のコマンド一覧表示設定。
+    /// </summary>
+    public LauncherViewSettings ViewSettings { get; private set; }
 
     /// <summary>
     /// キャッシュ再読込要求フラグ。
@@ -43,12 +51,14 @@ public sealed class TriggerSettingsWindow : Window
     /// </summary>
     public TriggerSettingsWindow(
         ActionTriggerConfig triggerConfig,
+        LauncherViewSettings viewSettings,
         string commandsPath,
         string triggersPath,
         string usageStatsPath,
         string iconCacheDirectory)
     {
         TriggerConfig = triggerConfig ?? throw new ArgumentNullException(nameof(triggerConfig));
+        ViewSettings = viewSettings ?? throw new ArgumentNullException(nameof(viewSettings));
 
         Title = "トリガー・一般設定";
         Width = 760;
@@ -158,6 +168,33 @@ public sealed class TriggerSettingsWindow : Window
         pathStack.Children.Add(new System.Windows.Controls.TextBlock { Margin = new Thickness(0, 4, 0, 0), Text = $"・{usageStatsPath} (定期保存: 3分 / Hide時 / 終了時)" });
         pathStack.Children.Add(new System.Windows.Controls.TextBlock { Margin = new Thickness(0, 4, 0, 0), Text = $"・{iconCacheDirectory} (PNG キャッシュ)" });
 
+        var columnsGroup = new System.Windows.Controls.GroupBox
+        {
+            Header = "コマンド一覧の表示列",
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        contentStack.Children.Add(columnsGroup);
+
+        var columnsStack = new System.Windows.Controls.StackPanel { Margin = new Thickness(10) };
+        columnsGroup.Content = columnsStack;
+
+        _showLastUsedAtColumnCheckBox = new System.Windows.Controls.CheckBox { Content = "最終実行日時を表示" };
+        columnsStack.Children.Add(_showLastUsedAtColumnCheckBox);
+
+        _showCommandTypeColumnCheckBox = new System.Windows.Controls.CheckBox
+        {
+            Margin = new Thickness(0, 6, 0, 0),
+            Content = "コマンドタイプを表示"
+        };
+        columnsStack.Children.Add(_showCommandTypeColumnCheckBox);
+
+        _showUsageCountColumnCheckBox = new System.Windows.Controls.CheckBox
+        {
+            Margin = new Thickness(0, 6, 0, 0),
+            Content = "実行回数を表示"
+        };
+        columnsStack.Children.Add(_showUsageCountColumnCheckBox);
+
         var cacheGroup = new System.Windows.Controls.GroupBox { Header = "キャッシュ操作（保存時に実行）" };
         contentStack.Children.Add(cacheGroup);
 
@@ -212,6 +249,10 @@ public sealed class TriggerSettingsWindow : Window
 
         _singleKeyEnabledCheckBox.IsChecked = TriggerConfig.SingleKeys?.Enabled == true;
         _singleKeysTextBox.Text = JoinKeys(TriggerConfig.SingleKeys?.Keys);
+
+        _showLastUsedAtColumnCheckBox.IsChecked = ViewSettings.ShowLastUsedAtColumn;
+        _showCommandTypeColumnCheckBox.IsChecked = ViewSettings.ShowCommandTypeColumn;
+        _showUsageCountColumnCheckBox.IsChecked = ViewSettings.ShowUsageCountColumn;
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -250,6 +291,14 @@ public sealed class TriggerSettingsWindow : Window
                 Enabled = _singleKeyEnabledCheckBox.IsChecked == true,
                 Keys = ParseKeys(_singleKeysTextBox.Text)
             }
+        };
+
+        ViewSettings = new LauncherViewSettings
+        {
+            SchemaVersion = Math.Max(1, ViewSettings.SchemaVersion),
+            ShowLastUsedAtColumn = _showLastUsedAtColumnCheckBox.IsChecked == true,
+            ShowCommandTypeColumn = _showCommandTypeColumnCheckBox.IsChecked == true,
+            ShowUsageCountColumn = _showUsageCountColumnCheckBox.IsChecked == true
         };
 
         ReloadIconCacheRequested = _reloadCacheCheckBox.IsChecked == true;
