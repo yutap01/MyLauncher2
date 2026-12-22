@@ -80,6 +80,50 @@ public static class LauncherSeedDataProvider
                 Target = "powershell.exe"
             },
         },
+        new CommandSeedItem
+        {
+            Code = "GH",
+            Command = new LauncherCommand
+            {
+                Id = "cmd-github",
+                Title = "GitHub",
+                Kind = LauncherCommandKind.Url,
+                Target = "https://github.com/"
+            },
+        },
+        new CommandSeedItem
+        {
+            Code = "ML",
+            Command = new LauncherCommand
+            {
+                Id = "cmd-learn",
+                Title = "Microsoft Learn",
+                Kind = LauncherCommandKind.Url,
+                Target = "https://learn.microsoft.com/"
+            },
+        },
+        new CommandSeedItem
+        {
+            Code = "CP",
+            Command = new LauncherCommand
+            {
+                Id = "cmd-clipboard-mail",
+                Title = "定型文（メール）",
+                Kind = LauncherCommandKind.Clipboard,
+                Target = "お世話になっております。ご確認よろしくお願いいたします。"
+            },
+        },
+        new CommandSeedItem
+        {
+            Code = "TG",
+            Command = new LauncherCommand
+            {
+                Id = "cmd-clipboard-thanks",
+                Title = "定型文（お礼）",
+                Kind = LauncherCommandKind.Clipboard,
+                Target = "ありがとうございます。引き続きよろしくお願いいたします。"
+            },
+        },
     };
 
         // 小分類 ↔ Command の多対多紐付け
@@ -87,8 +131,12 @@ public static class LauncherSeedDataProvider
         {
         new MinorCommandAssignmentSeed("min-ide", "cmd-powershell"),
         new MinorCommandAssignmentSeed("min-git", "cmd-powershell"),
+        new MinorCommandAssignmentSeed("min-git", "cmd-github"),
         new MinorCommandAssignmentSeed("min-doc", "cmd-notepad"),
         new MinorCommandAssignmentSeed("min-doc", "cmd-explorer"),
+        new MinorCommandAssignmentSeed("min-doc", "cmd-learn"),
+        new MinorCommandAssignmentSeed("min-doc", "cmd-clipboard-mail"),
+        new MinorCommandAssignmentSeed("min-doc", "cmd-clipboard-thanks"),
     };
 
         var catalog = new LauncherSeedCatalog

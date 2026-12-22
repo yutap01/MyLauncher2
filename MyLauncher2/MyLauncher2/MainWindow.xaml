@@ -42,11 +42,13 @@
                     <Grid Margin="6,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="180" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- 左側: アイコン（既存側で ImageSource 変換を使う場合はそこへ合わせる） -->
+                        <!-- 左側: アイコン -->
                         <Image Grid.Column="0"
                            Width="24"
                            Height="24"
@@ -54,19 +56,33 @@
                            VerticalAlignment="Center"
                            Source="{Binding IconPath}" />
 
-                        <!-- 中央: タイトルとターゲットパス -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}"
-                                   FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Target}"
-                                   FontSize="11"
-                                   Opacity="0.7"
-                                   TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                        <!-- 種別列 -->
+                        <TextBlock Grid.Column="1"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Opacity="0.7"
+                               Text="{Binding Kind}"
+                               TextTrimming="CharacterEllipsis" />
+
+                        <!-- タイトル列 -->
+                        <TextBlock Grid.Column="2"
+                               Margin="8,0,8,0"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Text="{Binding Title}"
+                               TextTrimming="CharacterEllipsis" />
+
+                        <!-- ターゲット列 -->
+                        <TextBlock Grid.Column="3"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Opacity="0.8"
+                               Text="{Binding Target}"
+                               TextTrimming="CharacterEllipsis" />
 
                         <!-- 右端: ショートカットヒントバッジ（未設定時は Collapsed） -->
-                        <Border Grid.Column="2"
+                        <Border Grid.Column="4"
                             Margin="12,0,0,0"
                             Padding="6,2"
                             VerticalAlignment="Center"
