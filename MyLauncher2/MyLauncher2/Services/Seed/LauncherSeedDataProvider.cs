@@ -44,37 +44,40 @@ public static class LauncherSeedDataProvider
         new MinorCategorySeed { Id = "min-doc", MajorCategoryId = "maj-life", Code = "DC", Name = "ドキュメント" },
     };
 
-        // コマンド（単体登録：実在プロパティのみで初期化）
+        // コマンド（初回起動直後でも実行できる既定値を投入）
         var commands = new[]
         {
         new CommandSeedItem
         {
-            Code = "VS",
+            Code = "NT",
             Command = new LauncherCommand
             {
-                Id = "cmd-vscode",
-                Title = "VS Code",
+                Id = "cmd-notepad",
+                Title = "メモ帳",
                 Kind = LauncherCommandKind.Application,
+                Target = "notepad.exe"
             },
         },
         new CommandSeedItem
         {
-            Code = "ST",
+            Code = "EX",
             Command = new LauncherCommand
             {
-                Id = "cmd-sourcetree",
-                Title = "SourceTree",
+                Id = "cmd-explorer",
+                Title = "エクスプローラー",
                 Kind = LauncherCommandKind.Application,
+                Target = "explorer.exe"
             },
         },
         new CommandSeedItem
         {
-            Code = "OB",
+            Code = "PS",
             Command = new LauncherCommand
             {
-                Id = "cmd-obsidian",
-                Title = "Obsidian",
+                Id = "cmd-powershell",
+                Title = "PowerShell",
                 Kind = LauncherCommandKind.Application,
+                Target = "powershell.exe"
             },
         },
     };
@@ -82,10 +85,10 @@ public static class LauncherSeedDataProvider
         // 小分類 ↔ Command の多対多紐付け
         var assignments = new[]
         {
-        new MinorCommandAssignmentSeed("min-ide", "cmd-vscode"),
-        new MinorCommandAssignmentSeed("min-git", "cmd-sourcetree"),
-        new MinorCommandAssignmentSeed("min-ide", "cmd-obsidian"),
-        new MinorCommandAssignmentSeed("min-doc", "cmd-obsidian"),
+        new MinorCommandAssignmentSeed("min-ide", "cmd-powershell"),
+        new MinorCommandAssignmentSeed("min-git", "cmd-powershell"),
+        new MinorCommandAssignmentSeed("min-doc", "cmd-notepad"),
+        new MinorCommandAssignmentSeed("min-doc", "cmd-explorer"),
     };
 
         var catalog = new LauncherSeedCatalog
