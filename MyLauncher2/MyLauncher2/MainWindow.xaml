@@ -22,42 +22,56 @@
 
         <Grid Grid.Row="0" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="110" />
+                <ColumnDefinition Width="120" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="250" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <TextBox x:Name="CodeInputBox"
-                     Grid.Column="0"
-                     Margin="0,0,8,0"
-                     Padding="8,6"
-                     FontSize="14"
-                     MaxLength="2"
-                     CharacterCasing="Upper"
-                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Margin="0,0,0,4" FontSize="12" Opacity="0.8" Text="コード" />
+                <TextBox x:Name="CodeInputBox"
+                         Padding="8,6"
+                         FontSize="14"
+                         MaxLength="2"
+                         CharacterCasing="Upper"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
 
-            <TextBox Grid.Column="1"
-                     Margin="0,0,8,0"
-                     Padding="8,6"
-                     FontSize="14"
-                     Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                <TextBlock Margin="0,0,0,4" FontSize="12" Opacity="0.8" Text="検索" />
+                <TextBox Padding="8,6"
+                         FontSize="14"
+                         Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
 
-            <ComboBox Grid.Column="2"
-                      Margin="0,0,8,0"
-                      ItemsSource="{Binding SortOptions}"
-                      SelectedItem="{Binding SelectedSortOption, UpdateSourceTrigger=PropertyChanged}"
-                      Padding="6,4" />
+            <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                <TextBlock Margin="0,0,0,4" FontSize="12" Opacity="0.8" Text="並び替え" />
+                <UniformGrid Columns="3">
+                    <RadioButton GroupName="SortButtons"
+                                 Content="実行回数"
+                                 Margin="0,0,4,0"
+                                 IsChecked="{Binding IsSortByUsageCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <RadioButton GroupName="SortButtons"
+                                 Content="最終実行"
+                                 Margin="0,0,4,0"
+                                 IsChecked="{Binding IsSortByLastUsedAt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <RadioButton GroupName="SortButtons"
+                                 Content="タイトル"
+                                 IsChecked="{Binding IsSortByTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </UniformGrid>
+            </StackPanel>
 
             <Button Grid.Column="3"
                     MinWidth="90"
-                    Margin="0,0,8,0"
+                    Margin="0,18,8,0"
                     Content="管理..."
                     Click="ManageCommandsButton_Click" />
 
             <Button Grid.Column="4"
                     MinWidth="90"
+                    Margin="0,18,0,0"
                     Content="設定..."
                     Click="SettingsButton_Click" />
         </Grid>

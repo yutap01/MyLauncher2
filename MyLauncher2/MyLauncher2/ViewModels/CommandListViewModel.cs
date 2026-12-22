@@ -171,7 +171,55 @@ namespace MyLauncher2.ViewModels
 
                 _selectedSortOption = nextValue;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsSortByUsageCount));
+                OnPropertyChanged(nameof(IsSortByLastUsedAt));
+                OnPropertyChanged(nameof(IsSortByTitle));
                 ApplyFilterAndSort();
+            }
+        }
+
+        /// <summary>
+        /// 実行回数ソートが選択されているかを取得または設定します。
+        /// </summary>
+        public bool IsSortByUsageCount
+        {
+            get => string.Equals(SelectedSortOption, SortByUsageCount, StringComparison.Ordinal);
+            set
+            {
+                if (value)
+                {
+                    SelectedSortOption = SortByUsageCount;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 最終実行ソートが選択されているかを取得または設定します。
+        /// </summary>
+        public bool IsSortByLastUsedAt
+        {
+            get => string.Equals(SelectedSortOption, SortByLastUsedAt, StringComparison.Ordinal);
+            set
+            {
+                if (value)
+                {
+                    SelectedSortOption = SortByLastUsedAt;
+                }
+            }
+        }
+
+        /// <summary>
+        /// タイトルソートが選択されているかを取得または設定します。
+        /// </summary>
+        public bool IsSortByTitle
+        {
+            get => string.Equals(SelectedSortOption, SortByTitle, StringComparison.Ordinal);
+            set
+            {
+                if (value)
+                {
+                    SelectedSortOption = SortByTitle;
+                }
             }
         }
 
