@@ -17,7 +17,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 検索入力欄（MainWindow.Keyboard.cs の FocusSearchBox から参照） -->
+        <!-- コード入力欄 -->
         <TextBox x:Name="CodeInputBox"
              Grid.Row="0"
              Margin="0,0,0,8"

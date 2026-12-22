@@ -122,7 +122,7 @@ public partial class App : Application
         if (!window.IsVisible)
         {
             window.ShowAtActiveMonitor();
-            window.FocusSearchBox(selectAll: true);
+            window.FocusCodeInputBox(selectAll: true);
             return;
         }
 
@@ -136,15 +136,35 @@ public partial class App : Application
     /// <returns>有効な <see cref="MainWindow"/>。</returns>
     private MainWindow EnsureMainWindow()
     {
-        // Application.MainWindow 参照と常駐インスタンスを同期する
+        // 破棄済み参照が残らないよう生成時にイベントを紐づける
         if (_mainWindow is null)
         {
-            _mainWindow = new MainWindow();
-            _mainWindow.IsVisibleChanged += OnMainWindowIsVisibleChanged;
+            var window = new MainWindow();
+            window.IsVisibleChanged += OnMainWindowIsVisibleChanged;
+            window.Closed += OnMainWindowClosed;
+            _mainWindow = window;
         }
 
         MainWindow = _mainWindow;
         return _mainWindow;
+    }
+
+    /// <summary>
+    /// メインウィンドウが閉じられた際の処理
+    /// </summary>
+    private void OnMainWindowClosed(object? sender, EventArgs e)
+    {
+        // 再表示時に新しいインスタンスへ差し替えられるよう参照を解放する
+        if (sender is MainWindow window)
+        {
+            window.IsVisibleChanged -= OnMainWindowIsVisibleChanged;
+            window.Closed -= OnMainWindowClosed;
+        }
+
+        if (ReferenceEquals(_mainWindow, sender))
+        {
+            _mainWindow = null;
+        }
     }
 
     /// <summary>
@@ -171,22 +191,18 @@ public partial class App : Application
             return;
         }
 
-        // 未生成または破棄済みの場合はインスタンスを確保する
-        if (_mainWindow is null || !_mainWindow.IsLoaded)
-        {
-            _mainWindow = MainWindow as MainWindow ?? new MainWindow();
-            MainWindow = _mainWindow;
-        }
+        // 再生成・イベント購読の重複や漏れを防ぐため EnsureMainWindow() 経由で確保する
+        var window = EnsureMainWindow();
 
-        // 表示中なら非表示へ戻し、待機中ならアクティブモニタ中央へ表示して検索欄へフォーカスする
-        if (_mainWindow.IsVisible)
+        // 表示中なら非表示へ戻し、待機中ならアクティブモニタ中央へ表示して入力欄へフォーカスする
+        if (window.IsVisible)
         {
-            _mainWindow.Hide();
+            window.Hide();
             return;
         }
 
-        _mainWindow.ShowAtActiveMonitor();
-        _mainWindow.FocusSearchBox(selectAll: true);
+        window.ShowAtActiveMonitor();
+        window.FocusCodeInputBox(selectAll: true);
     }
 
     #endregion

@@ -15,7 +15,7 @@ namespace MyLauncher2.Views
         /// </summary>
         /// <param name="selectAll">既存テキストを全選択する場合は <c>true</c>。</param>
         /// <param name="clearText">フォーカス前に検索語を空にする場合は <c>true</c>。</param>
-        public void FocusSearchBox(bool selectAll = true, bool clearText = false)
+        public void FocusCodeInputBox(bool selectAll = true, bool clearText = false)
         {
             // ウィンドウのアクティブ化完了後にフォーカスを当てて取りこぼしを防ぐ
             Dispatcher.BeginInvoke(
