@@ -117,7 +117,7 @@ public sealed partial class CommandExecutionService
                             UseShellExecute = true
                         };
                         using var process = Process.Start(psi);
-                        return Task.FromResult(process is not null || kind == LauncherCommandKind.Url);
+                        return Task.FromResult(process is not null);
                     }
 
                 case LauncherCommandKind.Clipboard:
@@ -161,8 +161,10 @@ public sealed partial class CommandExecutionService
 
         try
         {
-            // 実際のシグネチャに合わせて呼び出す（例: RecordExecution(commandId, executedAt)）
             store.RecordExecution(commandId, executedAt);
+        } catch (ObjectDisposedException ex)
+        {
+            Debug.WriteLine($"[UsageStats] RecordExecution skipped, store disposed: {ex.Message}");
         } catch (Exception ex)
         {
             Debug.WriteLine($"[UsageStats] RecordExecution failed: {ex.Message}");

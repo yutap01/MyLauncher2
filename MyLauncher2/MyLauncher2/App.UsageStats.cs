@@ -32,6 +32,16 @@ public partial class App
     /// </summary>
     private void InitializeUsageStatsStore()
     {
+        // 再初期化時に備えて既存タイマーとストアを先に片付ける
+        if (_usageStatsFlushTimer is not null)
+        {
+            _usageStatsFlushTimer.Stop();
+            _usageStatsFlushTimer.Tick -= OnUsageStatsFlushTimerTick;
+            _usageStatsFlushTimer = null;
+        }
+
+        _usageStatsStoreService?.Dispose();
+
         // 統計ファイルを読み込み（破損時は .bak フォールバック・未存在時は空統計）
         var statsPath = ResolveAppDataFilePath(UsageStatsFileName);
         var store = new CommandUsageStatsStoreService(statsPath);
@@ -47,6 +57,8 @@ public partial class App
         _usageStatsFlushTimer.Start();
     }
 
+
+    // ファイルパス: App.xaml.cs（部分差し替え・FlushUsageStatsSafe）
     /// <summary>
     /// ダーティ状態の場合のみ <c>UsageStats.json</c> を安全にフラッシュします。
     /// </summary>
@@ -59,14 +71,20 @@ public partial class App
             return;
         }
 
+        var effectiveReason = string.IsNullOrWhiteSpace(reason) ? "Unknown" : reason;
+
         try
         {
             // 変更ありの場合のみアトミック置換＋1世代バックアップを実行する
-            _ = store.FlushIfDirty();
+            var flushed = store.FlushIfDirty();
+            System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush completed ({effectiveReason}): flushed={flushed}");
+        } catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush skipped, store disposed ({effectiveReason}): {ex.Message}");
         } catch (Exception ex)
         {
             // 非表示・終了フローを止めないよう診断出力へ記録する
-            System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush failed ({reason}): {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush failed ({effectiveReason}): {ex.Message}");
         }
     }
 
@@ -108,6 +126,7 @@ public partial class App
         if (_mainWindow is not null)
         {
             _mainWindow.IsVisibleChanged -= OnMainWindowIsVisibleChanged;
+            _mainWindow.Closed -= OnMainWindowClosed;
         }
     }
 

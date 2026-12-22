@@ -119,21 +119,28 @@ public partial class App
             return false;
         }
 
-        // ID 一致する要素を探して差し替える
+        // ID 一致する要素を探して差し替える（変更前コマンドを退避）
         var index = _commandsDocument.Commands.FindIndex(item => item.Id == command.Id);
         if (index < 0)
         {
             return false;
         }
 
+        var previousCommand = _commandsDocument.Commands[index];
+
         // 差し替え完了後に設定とバックアップを更新する
         _commandsDocument.Commands[index] = command;
         PersistCommandsWithBackup();
+
+        // 更新前後のコマンドから抽出したパス双方のキャッシュを無効化する
+        var pathsToInvalidate = ExtractIconTargetPaths(previousCommand)
+            .Concat(ExtractIconTargetPaths(command));
+        InvalidateIconCacheForPaths(pathsToInvalidate);
         return true;
     }
 
     /// <summary>
-    /// 指定 ID のコマンドを削除し、毎回 <c>Commands.json</c> の保存と1世代バックアップ更新を行います。
+    /// 指定 ID のコマンドを削除し、毎回 <c>Commands.json</c> の保存と1世代バックアップ更新、およびアイコンキャッシュの無効化を行います。
     /// </summary>
     /// <param name="commandId">削除するコマンドの ID。</param>
     /// <returns>対象が見つかり削除・保存できた場合は <c>true</c>。</returns>
@@ -144,6 +151,11 @@ public partial class App
             return false;
         }
 
+        // 削除後に参照できないため、対象コマンド群を先に控える
+        var removedCommands = _commandsDocument.Commands
+            .Where(item => item.Id == commandId)
+            .ToList();
+
         // 対象が存在しない場合は不要なディスク書き込みを避ける
         var removedCount = _commandsDocument.Commands.RemoveAll(item => item.Id == commandId);
         if (removedCount <= 0)
@@ -151,9 +163,75 @@ public partial class App
             return false;
         }
 
-        // 削除結果を即座に反映する
+        // 削除結果を即座に反映してからアイコンキャッシュを失効する
         PersistCommandsWithBackup();
+        var pathsToInvalidate = removedCommands.SelectMany(ExtractIconTargetPaths);
+        InvalidateIconCacheForPaths(pathsToInvalidate);
         return true;
+    }
+
+    /// <summary>
+    /// <see cref="LauncherCommand"/> からアイコンキャッシュ無効化対象となるパスを抽出します。
+    /// </summary>
+    /// <param name="command">対象コマンド。</param>
+    /// <returns>失効対象パスの列挙。</returns>
+    private static System.Collections.Generic.IEnumerable<string> ExtractIconTargetPaths(LauncherCommand command)
+    {
+        if (command is null)
+        {
+            yield break;
+        }
+
+        switch (command.Kind)
+        {
+            case LauncherCommandKind.Application:
+            case LauncherCommandKind.File:
+            case LauncherCommandKind.Folder:
+                // 実在する起動先プロパティ名へ差し替える（例: Target / Path / ExecutablePath）
+                if (!string.IsNullOrWhiteSpace(command.Target))
+                {
+                    yield return command.Target;
+                }
+                break;
+
+            case LauncherCommandKind.Composite:
+                // Composite ステップにパスを保持している場合はここへ追加する
+                break;
+
+            case LauncherCommandKind.Url:
+            case LauncherCommandKind.Clipboard:
+            default:
+                yield break;
+        }
+    }
+
+    /// <summary>
+    /// 指定された複数パスのアイコンキャッシュを重複なく無効化します。
+    /// </summary>
+    private void InvalidateIconCacheForPaths(params string?[] targetPaths)
+    {
+        InvalidateIconCacheForPaths((System.Collections.Generic.IEnumerable<string?>)targetPaths);
+    }
+
+    /// <summary>
+    /// コレクション内の対象パスについて、アイコンキャッシュを無効化します。
+    /// </summary>
+    private void InvalidateIconCacheForPaths(System.Collections.Generic.IEnumerable<string?> targetPaths)
+    {
+        if (_iconCacheService is null)
+        {
+            return;
+        }
+
+        // 同一パスの連続無効化を避ける
+        var distinctPaths = targetPaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var path in distinctPaths)
+        {
+            _iconCacheService.Invalidate(path);
+        }
     }
 
     /// <summary>

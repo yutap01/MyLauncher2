@@ -90,10 +90,36 @@ public sealed class CommandStoreService
         var json = JsonSerializer.Serialize(preparedDocument, _serializerOptions);
         var tempFilePath = _filePath + TempExtension;
 
-        // 1 世代バックアップのローテーション後に本ファイルを差し替える
-        WriteAllTextUtf8(tempFilePath, json);
-        RotateBackupIfNeeded();
-        ReplaceWithTempFile(tempFilePath);
+        try
+        {
+            // 1 世代バックアップのローテーション後に本ファイルを差し替える
+            WriteAllTextUtf8(tempFilePath, json);
+            RotateBackupIfNeeded();
+            ReplaceWithTempFile(tempFilePath);
+        } catch
+        {
+            // 失敗時に残留した一時ファイルを掃除する
+            TryDeleteFile(tempFilePath);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 指定ファイルが存在する場合にベストエフォートで削除します。
+    /// </summary>
+    /// <param name="path">削除対象パス。</param>
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        } catch
+        {
+            // 後始末失敗で元の例外を隠蔽しない
+        }
     }
 
     /// <summary>

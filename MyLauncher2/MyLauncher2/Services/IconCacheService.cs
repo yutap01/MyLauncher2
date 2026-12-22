@@ -1,4 +1,4 @@
-﻿// ファイルパス: Services/IconCacheService.cs（全文）
+﻿// ファイルパス: Services/IconCacheService.cs（全文・_pathKeys 逆引き無効化と PNG 削除対応）
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -28,6 +28,10 @@ public sealed class IconCacheService
 
     /// <summary>キャッシュキーごとのファイルアクセス排他用ロック辞書。</summary>
     private readonly ConcurrentDictionary<string, object> _fileLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>正規化済み対象パスと、紐づくキャッシュキー集合を管理する逆引き辞書です。</summary>
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _pathKeys =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>既定のキャッシュ先（%LocalAppData%\MyLauncher2\IconCache）で初期化する。</summary>
     public IconCacheService()
@@ -75,7 +79,7 @@ public sealed class IconCacheService
         return GetFileIcon(targetPath, largeIcon, allowExtensionFallback: false);
     }
 
-    /// <summary>指定パスのメモリキャッシュを無効化する。</summary>
+    /// <summary>指定パスのメモリキャッシュおよびディスク PNG キャッシュを無効化する。</summary>
     /// <param name="targetPath">対象パス。</param>
     public void Invalidate(string? targetPath)
     {
@@ -84,16 +88,19 @@ public sealed class IconCacheService
             return;
         }
 
-        var fullPath = Path.GetFullPath(targetPath);
-        var filePrefix = ComputeSha256Prefix($"FILE|{fullPath}|");
-        var dirPrefix = ComputeSha256Prefix($"DIR|{fullPath}|");
-
-        foreach (var key in _memoryCache.Keys)
+        var fullPath = TryGetFullPath(targetPath);
+        if (fullPath is null)
         {
-            if (key.StartsWith(filePrefix, StringComparison.OrdinalIgnoreCase)
-                || key.StartsWith(dirPrefix, StringComparison.OrdinalIgnoreCase))
+            return;
+        }
+
+        // 逆引き登録済みの全キャッシュキー（L/S や更新履歴違い含む）を除去
+        if (_pathKeys.TryRemove(fullPath, out var keys))
+        {
+            foreach (var cacheKey in keys.Keys)
             {
-                _memoryCache.TryRemove(key, out _);
+                _memoryCache.TryRemove(cacheKey, out _);
+                TryDeletePngCache(cacheKey);
             }
         }
     }
@@ -103,6 +110,7 @@ public sealed class IconCacheService
     {
         // 参照を解放して GC 回収を促す
         _memoryCache.Clear();
+        _pathKeys.Clear();
     }
 
     #endregion
@@ -111,7 +119,7 @@ public sealed class IconCacheService
 
     /// <summary>フォルダのシェルアイコンを取得してキャッシュする。</summary>
     /// <param name="folderPath">フォルダパス。</param>
-    /// <param name="largeIcon">大きいアイコンを優先する場合は true。</param>
+    /// <param name="largeIcon">大きいアイコン（32px相当）を優先する場合は true。</param>
     /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
     private BitmapSource? GetFolderIcon(string? folderPath, bool largeIcon)
     {
@@ -121,18 +129,24 @@ public sealed class IconCacheService
             return null;
         }
 
-        var fullPath = Path.GetFullPath(folderPath);
+        var fullPath = TryGetFullPath(folderPath);
+        if (fullPath is null)
+        {
+            return null;
+        }
+
         var sizeMode = largeIcon ? "L" : "S";
         var cacheKey = ComputeSha256Prefix($"DIR|{fullPath}|{sizeMode}");
 
         return GetOrExtractWithCache(
             cacheKey,
+            fullPath,
             () => ExtractFrozenBitmap(fullPath, fileAttributes: 0, useFileAttributes: false, largeIcon));
     }
 
     /// <summary>ファイルまたは拡張子関連付けのアイコンを取得してキャッシュする。</summary>
     /// <param name="filePath">ファイルパス。</param>
-    /// <param name="largeIcon">大きいアイコンを優先する場合は true。</param>
+    /// <param name="largeIcon">大きいアイコン（32px相当）を優先する場合は true。</param>
     /// <param name="allowExtensionFallback">実体がない場合に拡張子から関連付けアイコンを引くか。</param>
     /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
     private BitmapSource? GetFileIcon(string? filePath, bool largeIcon, bool allowExtensionFallback)
@@ -147,16 +161,22 @@ public sealed class IconCacheService
         // 実ファイルが存在する場合はパス・サイズ・更新時刻でキャッシュ
         if (File.Exists(filePath))
         {
-            var fullPath = Path.GetFullPath(filePath);
+            var fullPath = TryGetFullPath(filePath);
+            if (fullPath is null)
+            {
+                return null;
+            }
+
             var info = new FileInfo(fullPath);
             var cacheKey = ComputeSha256Prefix($"FILE|{fullPath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{sizeMode}");
 
             return GetOrExtractWithCache(
                 cacheKey,
+                fullPath,
                 () => ExtractFrozenBitmap(fullPath, fileAttributes: 0, useFileAttributes: false, largeIcon));
         }
 
-        // File 種別のみ、未存在でも拡張子から関連付けアイコンを解決
+        // File 種別のみ、未存在でも拡張子から関連付けアイコンを解決（他ファイルへ影響するため _pathKeys には登録しない）
         if (!allowExtensionFallback)
         {
             return null;
@@ -171,18 +191,24 @@ public sealed class IconCacheService
         var extKey = ComputeSha256Prefix($"EXT|{ext.ToLowerInvariant()}|{sizeMode}");
         return GetOrExtractWithCache(
             extKey,
+            sourcePath: null,
             () => ExtractFrozenBitmap($"dummy{ext}", FileAttributeNormal, useFileAttributes: true, largeIcon));
     }
 
     /// <summary>メモリ・ディスク PNG キャッシュを参照し、未ヒット時のみ抽出と保存を行う。</summary>
     /// <param name="cacheKey">キャッシュキー。</param>
+    /// <param name="sourcePath">逆引き無効化に使う正規化済み対象パス（拡張子フォールバック時は null）。</param>
     /// <param name="extractor">実アイコン抽出デリゲート。</param>
     /// <returns>取得できた場合は Freeze 済み BitmapSource、失敗時は null。</returns>
-    private BitmapSource? GetOrExtractWithCache(string cacheKey, Func<BitmapSource?> extractor)
+    private BitmapSource? GetOrExtractWithCache(
+        string cacheKey,
+        string? sourcePath,
+        Func<BitmapSource?> extractor)
     {
         // 1. メモリキャッシュヒット
         if (_memoryCache.TryGetValue(cacheKey, out var cached))
         {
+            RegisterPathKey(sourcePath, cacheKey);
             return cached;
         }
 
@@ -192,6 +218,7 @@ public sealed class IconCacheService
             // ロック再確認
             if (_memoryCache.TryGetValue(cacheKey, out cached))
             {
+                RegisterPathKey(sourcePath, cacheKey);
                 return cached;
             }
 
@@ -202,6 +229,7 @@ public sealed class IconCacheService
             if (diskBitmap is not null)
             {
                 _memoryCache[cacheKey] = diskBitmap;
+                RegisterPathKey(sourcePath, cacheKey);
                 return diskBitmap;
             }
 
@@ -214,8 +242,26 @@ public sealed class IconCacheService
 
             TrySavePngAtomic(extracted, pngPath);
             _memoryCache[cacheKey] = extracted;
+            RegisterPathKey(sourcePath, cacheKey);
             return extracted;
         }
+    }
+
+    /// <summary>対象パスとキャッシュキーの逆引き関係を登録します。</summary>
+    /// <param name="sourcePath">正規化済み対象パス。</param>
+    /// <param name="cacheKey">登録するキャッシュキー。</param>
+    private void RegisterPathKey(string? sourcePath, string cacheKey)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return;
+        }
+
+        // 同一パスの複数サイズ（L/S）や更新履歴キーを束ねる
+        var keySet = _pathKeys.GetOrAdd(
+            sourcePath,
+            static _ => new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase));
+        keySet.TryAdd(cacheKey, 0);
     }
 
     #endregion
@@ -227,6 +273,34 @@ public sealed class IconCacheService
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "MyLauncher2", "IconCache");
+    }
+
+    /// <summary>パスをフルパスへ正規化します。無効なパス文字列の場合は null を返します。</summary>
+    private static string? TryGetFullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        } catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>指定キャッシュキーに対応するディスク PNG をベストエフォートで削除します。</summary>
+    private void TryDeletePngCache(string cacheKey)
+    {
+        try
+        {
+            var pngPath = Path.Combine(_cacheDirectory, cacheKey + ".png");
+            if (File.Exists(pngPath))
+            {
+                File.Delete(pngPath);
+            }
+        } catch
+        {
+            // 削除失敗でも後続の無効化処理を継続する
+        }
     }
 
     /// <summary>文字列の SHA-256 先頭 32 文字（16進）を返す。</summary>

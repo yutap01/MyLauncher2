@@ -27,7 +27,7 @@ public static class CommandDeletionHelper
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(deleteCommandAction);
 
-        // 1. コマンド本体を削除（即時保存）
+        // 1. コマンド本体を削除（即時保存・App.Commands.cs 側で IconCacheService.Invalidate 実行）
         deleteCommandAction(command.Id);
 
         // 2. 該当する使用統計を削除（失敗しても本体削除は維持）
@@ -41,6 +41,9 @@ public static class CommandDeletionHelper
             // 本体ID・互換キー(cmd:)・サブキー(sub:{id}:)の掃除と即時フラッシュを委譲する
             var removed = usageStatsStore.RemoveByCommandId(command.Id, flushImmediately: true);
             Debug.WriteLine($"[UsageStats] Removed stats for '{command.Id}': {removed}");
+        } catch (ObjectDisposedException ex)
+        {
+            Debug.WriteLine($"[UsageStats] RemoveByCommandId skipped, store disposed: {ex.Message}");
         } catch (Exception ex)
         {
             Debug.WriteLine($"[UsageStats] RemoveByCommandId failed: {ex.Message}");

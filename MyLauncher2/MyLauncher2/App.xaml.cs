@@ -67,6 +67,8 @@ public partial class App : Application
     /// </summary>
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
     {
+        SessionEnding -= OnSessionEnding;
+
         // 終了を妨げず、可能な限り未保存の使用統計を書き出す
         FlushUsageStatsSafe("SessionEnding");
     }
