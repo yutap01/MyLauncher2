@@ -44,8 +44,9 @@
                     <Grid Margin="6,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="170" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -58,16 +59,25 @@
                            VerticalAlignment="Center"
                            Source="{Binding IconPath}" />
 
-                        <!-- 種別列 -->
+                        <!-- 大分類列 -->
                         <TextBlock Grid.Column="1"
                                VerticalAlignment="Center"
                                FontSize="11"
-                               Opacity="0.7"
-                               Text="{Binding Kind}"
+                               Opacity="0.85"
+                               Text="{Binding MajorCategoryName}"
+                               TextTrimming="CharacterEllipsis" />
+
+                        <!-- 小分類列（複数時はカンマ連結） -->
+                        <TextBlock Grid.Column="2"
+                               Margin="8,0,8,0"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Opacity="0.75"
+                               Text="{Binding MinorCategoryDisplay}"
                                TextTrimming="CharacterEllipsis" />
 
                         <!-- タイトル列 -->
-                        <TextBlock Grid.Column="2"
+                        <TextBlock Grid.Column="3"
                                Margin="8,0,8,0"
                                VerticalAlignment="Center"
                                FontWeight="SemiBold"
@@ -75,7 +85,7 @@
                                TextTrimming="CharacterEllipsis" />
 
                         <!-- ターゲット列 -->
-                        <TextBlock Grid.Column="3"
+                        <TextBlock Grid.Column="4"
                                Margin="8,0,0,0"
                                VerticalAlignment="Center"
                                FontSize="11"
@@ -84,7 +94,7 @@
                                TextTrimming="CharacterEllipsis" />
 
                         <!-- 右端: ショートカットヒントバッジ（未設定時は Collapsed） -->
-                        <Border Grid.Column="4"
+                        <Border Grid.Column="5"
                             Margin="12,0,0,0"
                             Padding="6,2"
                             VerticalAlignment="Center"

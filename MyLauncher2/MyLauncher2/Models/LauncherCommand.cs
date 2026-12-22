@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace MyLauncher2.Models;
@@ -53,6 +54,36 @@ public sealed class LauncherCommand
     /// </summary>
     [JsonPropertyName("shortcutHint")]
     public string? ShortcutHint { get; set; }
+
+    /// <summary>
+    /// 大分類 ID を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("majorCategoryId")]
+    public string? MajorCategoryId { get; set; }
+
+    /// <summary>
+    /// 大分類名を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("majorCategoryName")]
+    public string? MajorCategoryName { get; set; }
+
+    /// <summary>
+    /// 小分類 ID 一覧を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("minorCategoryIds")]
+    public List<string> MinorCategoryIds { get; set; } = new();
+
+    /// <summary>
+    /// 小分類名一覧を取得または設定します。
+    /// </summary>
+    [JsonPropertyName("minorCategoryNames")]
+    public List<string> MinorCategoryNames { get; set; } = new();
+
+    /// <summary>
+    /// 小分類名の表示用文字列を取得します。
+    /// </summary>
+    [JsonIgnore]
+    public string MinorCategoryDisplay => string.Join(", ", MinorCategoryNames.Where(name => !string.IsNullOrWhiteSpace(name)));
 
     /// <summary>
     /// 実行回数（ソート・並び替え用）を取得または設定します。

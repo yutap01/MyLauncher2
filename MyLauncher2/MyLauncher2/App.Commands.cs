@@ -56,9 +56,10 @@ public partial class App
         var document = _commandStoreService.Load() ?? new CommandsDocument();
         _commandsDocument = document;
 
-        // 既存データのコードヒント欠損を補完する
         var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
-        BackfillShortcutHintsFromSeedCatalog(_commandsDocument, seedCatalog);
+
+        // 既存データへカテゴリ階層を補完する
+        EnrichCommandsFromSeedCatalog(_commandsDocument, seedCatalog);
 
         // コマンドが空の場合のみ固定データを投入し、初期状態を永続化する
         if (_commandsDocument.Commands.Count == 0)
@@ -83,32 +84,37 @@ public partial class App
     }
 
     /// <summary>
-    /// 既存コマンドのコードヒント欠損をシード定義から補完します。
+    /// 既存コマンドへシード定義の大分類・小分類情報を補完します。
     /// </summary>
     /// <param name="targetDocument">補完対象ドキュメント。</param>
     /// <param name="catalog">シードカタログ。</param>
-    private void BackfillShortcutHintsFromSeedCatalog(CommandsDocument targetDocument, LauncherSeedCatalog catalog)
+    private void EnrichCommandsFromSeedCatalog(CommandsDocument targetDocument, LauncherSeedCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(targetDocument);
         ArgumentNullException.ThrowIfNull(catalog);
 
-        var codeByCommandId = catalog.Commands
-            .Where(item => !string.IsNullOrWhiteSpace(item.Command.Id))
-            .ToDictionary(item => item.Command.Id, item => item.Code.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
+        var majorById = catalog.MajorCategories
+            .ToDictionary(item => item.Id, item => item, StringComparer.OrdinalIgnoreCase);
+
+        var minorById = catalog.MinorCategories
+            .ToDictionary(item => item.Id, item => item, StringComparer.OrdinalIgnoreCase);
+
+        var minorIdsByCommandId = catalog.Assignments
+            .GroupBy(item => item.CommandId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(item => item.MinorCategoryId).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                StringComparer.OrdinalIgnoreCase);
 
         var updated = false;
         foreach (var command in targetDocument.Commands)
         {
-            if (command is null || !string.IsNullOrWhiteSpace(command.ShortcutHint))
+            if (command is null)
             {
                 continue;
             }
 
-            if (codeByCommandId.TryGetValue(command.Id, out var code))
-            {
-                command.ShortcutHint = code;
-                updated = true;
-            }
+            updated |= ApplySeedHierarchyForCommand(command, majorById, minorById, minorIdsByCommandId);
         }
 
         if (updated)
@@ -130,20 +136,100 @@ public partial class App
         // 後続の参照・検証用にカタログを保持する
         _seedCatalog = catalog;
 
+        var majorById = catalog.MajorCategories
+            .ToDictionary(item => item.Id, item => item, StringComparer.OrdinalIgnoreCase);
+
+        var minorById = catalog.MinorCategories
+            .ToDictionary(item => item.Id, item => item, StringComparer.OrdinalIgnoreCase);
+
+        var minorIdsByCommandId = catalog.Assignments
+            .GroupBy(item => item.CommandId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(item => item.MinorCategoryId).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+
         // 重複を避けつつ固定コマンドをメモリ上へ投入する（ディスク自動保存はしない）
         var existingIds = targetDocument.Commands.Select(command => command.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var item in catalog.Commands)
         {
             if (existingIds.Add(item.Command.Id))
             {
-                if (string.IsNullOrWhiteSpace(item.Command.ShortcutHint))
-                {
-                    item.Command.ShortcutHint = item.Code.Trim().ToUpperInvariant();
-                }
-
+                ApplySeedHierarchyForCommand(item.Command, majorById, minorById, minorIdsByCommandId);
                 targetDocument.Commands.Add(item.Command);
             }
         }
+    }
+
+    /// <summary>
+    /// シード定義からコマンドへ大分類・小分類情報を反映します。
+    /// </summary>
+    /// <param name="command">反映対象コマンド。</param>
+    /// <param name="majorById">大分類辞書。</param>
+    /// <param name="minorById">小分類辞書。</param>
+    /// <param name="minorIdsByCommandId">コマンドID別小分類ID辞書。</param>
+    /// <returns>反映結果が変更された場合は <c>true</c>。</returns>
+    private static bool ApplySeedHierarchyForCommand(
+        LauncherCommand command,
+        IReadOnlyDictionary<string, MajorCategorySeed> majorById,
+        IReadOnlyDictionary<string, MinorCategorySeed> minorById,
+        IReadOnlyDictionary<string, List<string>> minorIdsByCommandId)
+    {
+        if (command is null)
+        {
+            return false;
+        }
+
+        if (!minorIdsByCommandId.TryGetValue(command.Id, out var minorIds) || minorIds.Count == 0)
+        {
+            return false;
+        }
+
+        var resolvedMinorIds = minorIds
+            .Where(minorById.ContainsKey)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var resolvedMinorNames = resolvedMinorIds
+            .Select(minorId => minorById[minorId].Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var majorCategory = resolvedMinorIds
+            .Select(minorId => minorById[minorId].MajorCategoryId)
+            .Select(majorId => majorById.TryGetValue(majorId, out var major) ? major : null)
+            .FirstOrDefault(major => major is not null);
+
+        var majorCategoryId = majorCategory?.Id;
+        var majorCategoryName = majorCategory?.Name;
+
+        var changed = false;
+
+        if (!string.Equals(command.MajorCategoryId, majorCategoryId, StringComparison.OrdinalIgnoreCase))
+        {
+            command.MajorCategoryId = majorCategoryId;
+            changed = true;
+        }
+
+        if (!string.Equals(command.MajorCategoryName, majorCategoryName, StringComparison.Ordinal))
+        {
+            command.MajorCategoryName = majorCategoryName;
+            changed = true;
+        }
+
+        if (!command.MinorCategoryIds.SequenceEqual(resolvedMinorIds, StringComparer.OrdinalIgnoreCase))
+        {
+            command.MinorCategoryIds = resolvedMinorIds;
+            changed = true;
+        }
+
+        if (!command.MinorCategoryNames.SequenceEqual(resolvedMinorNames, StringComparer.Ordinal))
+        {
+            command.MinorCategoryNames = resolvedMinorNames;
+            changed = true;
+        }
+
+        return changed;
     }
 
     /// <summary>

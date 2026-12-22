@@ -29,28 +29,35 @@ namespace MyLauncher2.ViewModels
                 return Array.Empty<LauncherCommand>();
             }
 
-            // CodeInputBox の 1〜2 文字コードを正規化してフィルタ条件を組み立てる
-            var normalizedCode = NormalizeCodeQuery(searchText);
-            var hasCode = !string.IsNullOrWhiteSpace(normalizedCode);
-
-            var filtered = commands.Where(command =>
-                command is not null && MatchesCodeQuery(command, normalizedCode!, hasCode));
-
-            // 使用統計（UsageCount → LastUsedAt → Title）を優先して並び替える
-            var ordered = filtered
+            // 使用統計（UsageCount → LastUsedAt → Title）で配置順を決定する
+            var ordered = commands
+                .Where(command => command is not null)
                 .OrderByDescending(command => GetEffectiveUsageCount(command, usageStatsStore))
                 .ThenByDescending(command => GetEffectiveLastUsedAt(command, usageStatsStore) ?? DateTimeOffset.MinValue)
                 .ThenBy(command => command.Title ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+                .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            return ordered.ToList();
+            // 配置順に毎回キーを採番する（AA, AB, ... , ZZ）
+            for (var index = 0; index < ordered.Count; index++)
+            {
+                ordered[index].ShortcutHint = BuildEntryCode(index);
+            }
+
+            // CodeInputBox の 1〜2 文字コードを正規化して絞り込む
+            var normalizedCode = NormalizeCodeQuery(searchText);
+            var hasCode = !string.IsNullOrWhiteSpace(normalizedCode);
+
+            return ordered
+                .Where(command => MatchesCodeQuery(command.ShortcutHint, normalizedCode!, hasCode))
+                .ToList();
         }
 
         /// <summary>
         /// 指定したコマンドがコード入力に一致するかを判定します。
         /// </summary>
         private static bool MatchesCodeQuery(
-            LauncherCommand command,
+            string? commandCode,
             string normalizedCode,
             bool hasCode)
         {
@@ -60,16 +67,16 @@ namespace MyLauncher2.ViewModels
                 return true;
             }
 
-            var commandCode = NormalizeCodeQuery(command.ShortcutHint);
-            if (string.IsNullOrWhiteSpace(commandCode))
+            var normalizedCommandCode = NormalizeCodeQuery(commandCode);
+            if (string.IsNullOrWhiteSpace(normalizedCommandCode))
             {
                 return false;
             }
 
             // 1文字入力時は前方一致、2文字入力時は完全一致で絞り込む
             return normalizedCode.Length == 1
-                ? commandCode.StartsWith(normalizedCode, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(commandCode, normalizedCode, StringComparison.OrdinalIgnoreCase);
+                ? normalizedCommandCode.StartsWith(normalizedCode, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(normalizedCommandCode, normalizedCode, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -90,6 +97,20 @@ namespace MyLauncher2.ViewModels
                 .ToArray());
 
             return normalized;
+        }
+
+        /// <summary>
+        /// 一覧上の配置順インデックスから 2 文字キー（AA〜ZZ）を生成します。
+        /// </summary>
+        private static string BuildEntryCode(int index)
+        {
+            var normalizedIndex = Math.Clamp(index, 0, (26 * 26) - 1);
+            var major = normalizedIndex / 26;
+            var minor = normalizedIndex % 26;
+
+            var first = (char)('A' + major);
+            var second = (char)('A' + minor);
+            return string.Concat(first, second);
         }
 
         /// <summary>
