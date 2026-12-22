@@ -126,13 +126,13 @@ public partial class App : Application
         if (!window.IsVisible)
         {
             window.ShowAtActiveMonitor();
-            window.FocusCodeInputBox(selectAll: true);
+            window.FocusCodeInputBox(selectAll: true, clearText: true);
             return;
         }
 
         // すでに表示中の場合は前面へ復帰し、入力欄へフォーカスする
         window.Activate();
-        window.FocusCodeInputBox(selectAll: true);
+        window.FocusCodeInputBox(selectAll: true, clearText: true);
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public partial class App : Application
         }
 
         window.ShowAtActiveMonitor();
-        window.FocusCodeInputBox(selectAll: true);
+        window.FocusCodeInputBox(selectAll: true, clearText: true);
     }
 
     #endregion
