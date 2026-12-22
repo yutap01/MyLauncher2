@@ -247,7 +247,6 @@ public partial class MainWindow
         }
 
         SelectInitialCommandIfNeeded();
-        UpdateSelectedCommandDisplay();
     }
 
     private async void CodeInputBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -320,18 +319,6 @@ public partial class MainWindow
         {
             CommandListBox.ScrollIntoView(selected);
         }
-    }
-
-    private void UpdateSelectedCommandDisplay()
-    {
-        if (CommandListBox.SelectedItem is LauncherCommand selected)
-        {
-            var code = string.IsNullOrWhiteSpace(selected.ShortcutHint) ? "--" : selected.ShortcutHint;
-            SelectedCommandTextBlock.Text = $"選択中: [{code}] {selected.Title}";
-            return;
-        }
-
-        SelectedCommandTextBlock.Text = "選択中: （なし）";
     }
 
     private bool TryResolveClickedCommand(DependencyObject? source, out LauncherCommand command)

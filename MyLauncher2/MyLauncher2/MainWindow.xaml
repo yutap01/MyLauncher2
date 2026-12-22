@@ -184,23 +184,10 @@
             </Grid>
         </Grid>
 
-        <Grid Grid.Row="2" Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <TextBlock Grid.Column="0"
-                       FontWeight="SemiBold"
-                       Text="コマンド一覧" />
-            <TextBlock x:Name="SelectedCommandTextBlock"
-                       Grid.Column="1"
-                       Margin="12,0,0,0"
-                       Foreground="#1F57C3"
-                       FontWeight="SemiBold"
-                       Text="選択中: （なし）"
-                       TextTrimming="CharacterEllipsis" />
-        </Grid>
+        <TextBlock Grid.Row="2"
+                   Margin="0,0,0,6"
+                   FontWeight="SemiBold"
+                   Text="コマンド一覧" />
 
         <ListBox x:Name="CommandListBox"
                  Grid.Row="3"
@@ -221,8 +208,9 @@
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#244F8DFF" />
-                            <Setter Property="BorderBrush" Value="#4F8DFF" />
+                            <Setter Property="Background" Value="#3B4F8DFF" />
+                            <Setter Property="BorderBrush" Value="#2E6BF0" />
+                            <Setter Property="BorderThickness" Value="2" />
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -249,7 +237,8 @@
                                VerticalAlignment="Center"
                                Source="{Binding IconPath}" />
 
-                        <TextBlock Grid.Column="1"
+                        <TextBlock x:Name="CommandCodeText"
+                                   Grid.Column="1"
                                    VerticalAlignment="Center"
                                    Text="{Binding ShortcutHint}"
                                    FontFamily="Consolas, Meiryo UI"
@@ -257,11 +246,12 @@
                                    Opacity="0.85" />
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Margin="8,0,0,0" Opacity="0.6" Text="{Binding MinorCategoryDisplay}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CommandTitleText" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CommandMinorText" Margin="8,0,0,0" Opacity="0.6" Text="{Binding MinorCategoryDisplay}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
-                        <Border Grid.Column="3"
+                        <Border x:Name="CommandKindBorder"
+                                Grid.Column="3"
                                 Margin="8,0,0,0"
                                 Padding="6,2"
                                 CornerRadius="4"
@@ -269,21 +259,35 @@
                                 BorderBrush="#33000000"
                                 BorderThickness="1"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Kind}" FontSize="11" Opacity="0.85" />
+                            <TextBlock x:Name="CommandKindText" Text="{Binding Kind}" FontSize="11" Opacity="0.85" />
                         </Border>
 
-                        <TextBlock Grid.Column="4"
+                        <TextBlock x:Name="CommandUsageText"
+                                   Grid.Column="4"
                                    Margin="8,0,0,0"
                                    VerticalAlignment="Center"
                                    HorizontalAlignment="Right"
                                    Text="{Binding UsageCount, StringFormat={}{0}回}" />
 
-                        <TextBlock Grid.Column="5"
+                        <TextBlock x:Name="CommandChevronText"
+                                   Grid.Column="5"
                                    Margin="12,0,0,0"
                                    VerticalAlignment="Center"
                                    FontSize="13"
                                    Text=">" />
                     </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                            <Setter TargetName="CommandCodeText" Property="Foreground" Value="White" />
+                            <Setter TargetName="CommandTitleText" Property="Foreground" Value="White" />
+                            <Setter TargetName="CommandMinorText" Property="Foreground" Value="#E6FFFFFF" />
+                            <Setter TargetName="CommandKindBorder" Property="Background" Value="#4DFFFFFF" />
+                            <Setter TargetName="CommandKindBorder" Property="BorderBrush" Value="#E6FFFFFF" />
+                            <Setter TargetName="CommandKindText" Property="Foreground" Value="White" />
+                            <Setter TargetName="CommandUsageText" Property="Foreground" Value="White" />
+                            <Setter TargetName="CommandChevronText" Property="Foreground" Value="White" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

@@ -52,13 +52,11 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             SelectInitialCommandIfNeeded();
-            UpdateSelectedCommandDisplay();
         };
 
         CommandListBox.ItemContainerGenerator.ItemsChanged += (_, _) =>
         {
             SelectInitialCommandIfNeeded();
-            UpdateSelectedCommandDisplay();
         };
     }
 
