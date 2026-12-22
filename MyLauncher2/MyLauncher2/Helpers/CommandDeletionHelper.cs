@@ -1,5 +1,4 @@
-﻿// ファイルパス: Services/CommandDeletionHelper.cs（呼び出し例）
-using System;
+﻿using System;
 using System.Diagnostics;
 using MyLauncher2.Models;
 
@@ -7,10 +6,16 @@ namespace MyLauncher2.Services;
 
 #region コマンド削除連携
 
-/// <summary>コマンド削除と付随データの後始末をまとめて実行するヘルパー。</summary>
+/// <summary>
+/// コマンド削除と付随データの後始末をまとめて実行するヘルパーです。
+/// </summary>
 public static class CommandDeletionHelper
 {
-    /// <summary>コマンドを削除し、対応する使用統計も掃除します。</summary>
+    #region 公開メソッド
+
+    /// <summary>
+    /// コマンドを削除し、対応する使用統計も掃除します。
+    /// </summary>
     /// <param name="command">削除対象コマンド。</param>
     /// <param name="deleteCommandAction">Commands.json からの削除処理。</param>
     /// <param name="usageStatsStore">使用統計ストア（任意）。</param>
@@ -33,6 +38,7 @@ public static class CommandDeletionHelper
 
         try
         {
+            // 本体ID・互換キー(cmd:)・サブキー(sub:{id}:)の掃除と即時フラッシュを委譲する
             var removed = usageStatsStore.RemoveByCommandId(command.Id, flushImmediately: true);
             Debug.WriteLine($"[UsageStats] Removed stats for '{command.Id}': {removed}");
         } catch (Exception ex)
@@ -40,6 +46,8 @@ public static class CommandDeletionHelper
             Debug.WriteLine($"[UsageStats] RemoveByCommandId failed: {ex.Message}");
         }
     }
+
+    #endregion
 }
 
 #endregion
