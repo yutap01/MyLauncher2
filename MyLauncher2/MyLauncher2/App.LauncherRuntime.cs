@@ -124,6 +124,16 @@ public partial class App
     }
 
     /// <summary>
+    /// メイン画面からコマンド一覧・カテゴリ管理画面を開きます。
+    /// </summary>
+    /// <param name="owner">親ウィンドウ。</param>
+    public void OpenCommandManagementFromUi(Window owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        OpenCommandManagementDialog(owner);
+    }
+
+    /// <summary>
     /// メイン画面から設定ダイアログを開きます。
     /// </summary>
     /// <param name="owner">親ウィンドウ。</param>
@@ -139,6 +149,58 @@ public partial class App
     private void OpenSettingsFromTray()
     {
         OpenSettingsDialog(_mainWindow);
+    }
+
+    /// <summary>
+    /// コマンド一覧・カテゴリ管理画面を表示します。
+    /// </summary>
+    /// <param name="owner">親ウィンドウ。</param>
+    private void OpenCommandManagementDialog(Window? owner)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => OpenCommandManagementDialog(owner));
+            return;
+        }
+
+        try
+        {
+            var targetOwner = owner ?? _mainWindow;
+            var dialog = new CommandManagementWindow(
+                GetCommandsSnapshot,
+                DeleteCommandFromUi,
+                UsageStatsStore)
+            {
+                Owner = targetOwner
+            };
+
+            if (targetOwner is MainWindow mainWindow)
+            {
+                mainWindow.SuppressHideOnDeactivate(true);
+            }
+
+            try
+            {
+                dialog.ShowDialog();
+            }
+            finally
+            {
+                if (targetOwner is MainWindow ownerMainWindow)
+                {
+                    ownerMainWindow.SuppressHideOnDeactivate(false);
+                }
+            }
+
+            RefreshCommandListViewModel();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                $"管理画面を開けませんでした。{Environment.NewLine}{ex.Message}",
+                "MyLauncher2",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     /// <summary>
