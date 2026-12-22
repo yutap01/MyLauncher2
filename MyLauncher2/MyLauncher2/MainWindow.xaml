@@ -34,7 +34,7 @@
                 <TextBox x:Name="CodeInputBox"
                          Padding="8,6"
                          FontSize="14"
-                         MaxLength="2"
+                         MaxLength="4"
                          CharacterCasing="Upper"
                          PreviewKeyDown="CodeInputBox_PreviewKeyDown"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
@@ -78,21 +78,56 @@
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <ComboBox Grid.Column="0"
-                      Margin="0,0,8,0"
-                      ItemsSource="{Binding MajorCategoryOptions}"
-                      SelectedItem="{Binding SelectedMajorCategory, UpdateSourceTrigger=PropertyChanged}"
-                      Padding="6,4" />
+            <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                <TextBlock Margin="0,0,0,4" FontSize="12" Opacity="0.8" Text="大分類" />
+                <ListBox ItemsSource="{Binding MajorCategoryEntries}"
+                         SelectedItem="{Binding SelectedMajorCategoryEntry, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,8,0" Padding="8,4" CornerRadius="4" BorderBrush="#33000000" BorderThickness="1" Background="#14000000">
+                                <TextBlock Text="{Binding DisplayLabel}" />
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
 
-            <ComboBox Grid.Column="1"
-                      ItemsSource="{Binding MinorCategoryOptions}"
-                      SelectedItem="{Binding SelectedMinorCategory, UpdateSourceTrigger=PropertyChanged}"
-                      Padding="6,4" />
+            <StackPanel Grid.Row="1">
+                <TextBlock Margin="0,0,0,4" FontSize="12" Opacity="0.8" Text="小分類" />
+                <ListBox ItemsSource="{Binding MinorCategoryEntries}"
+                         SelectedItem="{Binding SelectedMinorCategoryEntry, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,8,0" Padding="8,4" CornerRadius="4" BorderBrush="#33000000" BorderThickness="1" Background="#14000000">
+                                <TextBlock Text="{Binding DisplayLabel}" />
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="2" Margin="0,0,0,6">
@@ -185,6 +220,6 @@
         <TextBlock Grid.Row="4"
                    Margin="0,8,0,0"
                    Opacity="0.75"
-                   Text="クリック/Enter: 実行   Code入力中の↑↓: 選択   右クリック: サブコマンド/編集/削除   Esc: 隠す" />
+                   Text="コード1桁目:大分類 2桁目:小分類 3-4桁目:コマンド / クリック・Enter:実行 / Code入力中↑↓:選択 / Esc:隠す" />
     </Grid>
 </Window>

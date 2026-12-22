@@ -29,6 +29,7 @@ namespace MyLauncher2.ViewModels
         private string _selectedMajorCategory = AllCategoryOption;
         private string _selectedMinorCategory = AllCategoryOption;
         private string _selectedSortOption = SortByUsageCount;
+        private bool _isApplyingCodeSelection;
 
         #endregion
 
@@ -46,8 +47,8 @@ namespace MyLauncher2.ViewModels
             SortOptions.Add(SortByLastUsedAt);
             SortOptions.Add(SortByTitle);
 
-            MajorCategoryOptions.Add(AllCategoryOption);
-            MinorCategoryOptions.Add(AllCategoryOption);
+            MajorCategoryEntries.Add(new CategoryEntry("A", AllCategoryOption));
+            MinorCategoryEntries.Add(new CategoryEntry("A", AllCategoryOption));
         }
 
         #endregion
@@ -60,14 +61,14 @@ namespace MyLauncher2.ViewModels
         public ObservableCollection<LauncherCommand> VisibleCommands { get; } = new();
 
         /// <summary>
-        /// 大分類選択肢を取得します。
+        /// 大分類選択肢（コード付き）を取得します。
         /// </summary>
-        public ObservableCollection<string> MajorCategoryOptions { get; } = new();
+        public ObservableCollection<CategoryEntry> MajorCategoryEntries { get; } = new();
 
         /// <summary>
-        /// 小分類選択肢を取得します。
+        /// 小分類選択肢（コード付き）を取得します。
         /// </summary>
-        public ObservableCollection<string> MinorCategoryOptions { get; } = new();
+        public ObservableCollection<CategoryEntry> MinorCategoryEntries { get; } = new();
 
         /// <summary>
         /// ソート選択肢を取得します。
@@ -75,7 +76,7 @@ namespace MyLauncher2.ViewModels
         public ObservableCollection<string> SortOptions { get; } = new();
 
         /// <summary>
-        /// CodeInputBox の 1〜2 文字コード入力を取得または設定します。
+        /// CodeInputBox の 1〜4 文字コード入力を取得または設定します。
         /// </summary>
         public string SearchText
         {
@@ -130,8 +131,26 @@ namespace MyLauncher2.ViewModels
 
                 _selectedMajorCategory = nextValue;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedMajorCategoryEntry));
                 RebuildMinorCategoryOptions();
                 ApplyFilterAndSort();
+            }
+        }
+
+        /// <summary>
+        /// 選択中の大分類エントリーを取得または設定します。
+        /// </summary>
+        public CategoryEntry? SelectedMajorCategoryEntry
+        {
+            get => MajorCategoryEntries.FirstOrDefault(entry => string.Equals(entry.Name, SelectedMajorCategory, StringComparison.CurrentCulture));
+            set
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                SelectedMajorCategory = value.Name;
             }
         }
 
@@ -151,7 +170,25 @@ namespace MyLauncher2.ViewModels
 
                 _selectedMinorCategory = nextValue;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedMinorCategoryEntry));
                 ApplyFilterAndSort();
+            }
+        }
+
+        /// <summary>
+        /// 選択中の小分類エントリーを取得または設定します。
+        /// </summary>
+        public CategoryEntry? SelectedMinorCategoryEntry
+        {
+            get => MinorCategoryEntries.FirstOrDefault(entry => string.Equals(entry.Name, SelectedMinorCategory, StringComparison.CurrentCulture));
+            set
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                SelectedMinorCategory = value.Name;
             }
         }
 
@@ -248,6 +285,8 @@ namespace MyLauncher2.ViewModels
         /// </summary>
         public void ApplyFilterAndSort()
         {
+            ApplyCategorySelectionFromCodeInput();
+
             RefreshCommandCollection(
                 targetCollection: VisibleCommands,
                 sourceCommands: _allCommands,
@@ -271,19 +310,21 @@ namespace MyLauncher2.ViewModels
                 .OrderBy(name => name, StringComparer.CurrentCulture)
                 .ToList();
 
-            MajorCategoryOptions.Clear();
-            MajorCategoryOptions.Add(AllCategoryOption);
-            foreach (var category in majorCategories)
+            MajorCategoryEntries.Clear();
+            MajorCategoryEntries.Add(new CategoryEntry(BuildCategoryCode(0), AllCategoryOption));
+            for (var index = 0; index < majorCategories.Count; index++)
             {
-                MajorCategoryOptions.Add(category!);
+                var categoryName = majorCategories[index]!;
+                MajorCategoryEntries.Add(new CategoryEntry(BuildCategoryCode(index + 1), categoryName));
             }
 
-            if (!MajorCategoryOptions.Contains(SelectedMajorCategory))
+            if (!MajorCategoryEntries.Any(entry => string.Equals(entry.Name, SelectedMajorCategory, StringComparison.CurrentCulture)))
             {
                 _selectedMajorCategory = AllCategoryOption;
                 OnPropertyChanged(nameof(SelectedMajorCategory));
             }
 
+            OnPropertyChanged(nameof(SelectedMajorCategoryEntry));
             RebuildMinorCategoryOptions();
         }
 
@@ -303,18 +344,109 @@ namespace MyLauncher2.ViewModels
                 .OrderBy(name => name, StringComparer.CurrentCulture)
                 .ToList();
 
-            MinorCategoryOptions.Clear();
-            MinorCategoryOptions.Add(AllCategoryOption);
-            foreach (var category in minorCategories)
+            MinorCategoryEntries.Clear();
+            MinorCategoryEntries.Add(new CategoryEntry(BuildCategoryCode(0), AllCategoryOption));
+            for (var index = 0; index < minorCategories.Count; index++)
             {
-                MinorCategoryOptions.Add(category);
+                MinorCategoryEntries.Add(new CategoryEntry(BuildCategoryCode(index + 1), minorCategories[index]));
             }
 
-            if (!MinorCategoryOptions.Contains(SelectedMinorCategory))
+            if (!MinorCategoryEntries.Any(entry => string.Equals(entry.Name, SelectedMinorCategory, StringComparison.CurrentCulture)))
             {
                 _selectedMinorCategory = AllCategoryOption;
                 OnPropertyChanged(nameof(SelectedMinorCategory));
             }
+
+            OnPropertyChanged(nameof(SelectedMinorCategoryEntry));
+        }
+
+        /// <summary>
+        /// コード入力の先頭 2 文字をカテゴリ選択へ反映します。
+        /// </summary>
+        private void ApplyCategorySelectionFromCodeInput()
+        {
+            if (_isApplyingCodeSelection)
+            {
+                return;
+            }
+
+            var normalizedCode = NormalizeCategorySelectionCode(SearchText);
+            if (string.IsNullOrEmpty(normalizedCode))
+            {
+                return;
+            }
+
+            _isApplyingCodeSelection = true;
+            try
+            {
+                var majorEntry = MajorCategoryEntries.FirstOrDefault(entry => string.Equals(entry.Code, normalizedCode[..1], StringComparison.OrdinalIgnoreCase));
+                if (majorEntry is not null && !string.Equals(_selectedMajorCategory, majorEntry.Name, StringComparison.CurrentCulture))
+                {
+                    _selectedMajorCategory = majorEntry.Name;
+                    OnPropertyChanged(nameof(SelectedMajorCategory));
+                    OnPropertyChanged(nameof(SelectedMajorCategoryEntry));
+                    RebuildMinorCategoryOptions();
+                }
+
+                if (normalizedCode.Length >= 2)
+                {
+                    var minorEntry = MinorCategoryEntries.FirstOrDefault(entry => string.Equals(entry.Code, normalizedCode.Substring(1, 1), StringComparison.OrdinalIgnoreCase));
+                    if (minorEntry is not null && !string.Equals(_selectedMinorCategory, minorEntry.Name, StringComparison.CurrentCulture))
+                    {
+                        _selectedMinorCategory = minorEntry.Name;
+                        OnPropertyChanged(nameof(SelectedMinorCategory));
+                        OnPropertyChanged(nameof(SelectedMinorCategoryEntry));
+                    }
+                }
+                else if (!string.Equals(_selectedMinorCategory, AllCategoryOption, StringComparison.Ordinal))
+                {
+                    _selectedMinorCategory = AllCategoryOption;
+                    OnPropertyChanged(nameof(SelectedMinorCategory));
+                    OnPropertyChanged(nameof(SelectedMinorCategoryEntry));
+                }
+            }
+            finally
+            {
+                _isApplyingCodeSelection = false;
+            }
+        }
+
+        /// <summary>
+        /// カテゴリエントリー用のコード（A〜Z）を生成します。
+        /// </summary>
+        private static string BuildCategoryCode(int index)
+        {
+            var normalizedIndex = Math.Clamp(index, 0, 25);
+            return ((char)('A' + normalizedIndex)).ToString();
+        }
+
+        /// <summary>
+        /// カテゴリ選択に利用する先頭 2 文字コードを正規化します。
+        /// </summary>
+        private static string NormalizeCategorySelectionCode(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            return new string(value
+                .Trim()
+                .ToUpperInvariant()
+                .Where(char.IsAsciiLetter)
+                .Take(2)
+                .ToArray());
+        }
+
+        /// <summary>
+        /// 大分類/小分類横並びで表示するコード付きエントリー。
+        /// </summary>
+        public sealed record CategoryEntry(string Code, string Name)
+        {
+            /// <summary>
+            /// 表示ラベル。
+            /// </summary>
+            public string DisplayLabel => $"[{Code}] {Name}";
         }
 
         #endregion

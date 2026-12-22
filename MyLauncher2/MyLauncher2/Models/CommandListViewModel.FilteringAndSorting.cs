@@ -28,8 +28,14 @@ namespace MyLauncher2.ViewModels
                 return Array.Empty<LauncherCommand>();
             }
 
-            var majorFilter = string.IsNullOrWhiteSpace(selectedMajorCategory) ? AllCategoryOption : selectedMajorCategory;
-            var minorFilter = string.IsNullOrWhiteSpace(selectedMinorCategory) ? AllCategoryOption : selectedMinorCategory;
+            var normalizedCode = NormalizeCodeQuery(codeInput);
+            ResolveCategoryFilters(
+                commands,
+                normalizedCode,
+                selectedMajorCategory,
+                selectedMinorCategory,
+                out var majorFilter,
+                out var minorFilter);
 
             var filtered = commands
                 .Where(command => command is not null)
@@ -47,11 +53,12 @@ namespace MyLauncher2.ViewModels
                 command.UsageCount = (int)Math.Min(int.MaxValue, Math.Max(0, effectiveUsageCount));
             }
 
-            var normalizedCode = NormalizeCodeQuery(codeInput);
-            var hasCode = !string.IsNullOrWhiteSpace(normalizedCode);
+            var commandCodeQuery = normalizedCode.Length <= 2
+                ? string.Empty
+                : normalizedCode.Substring(2);
 
             return ordered
-                .Where(command => MatchesCodeQuery(command.ShortcutHint, normalizedCode!, hasCode))
+                .Where(command => MatchesCodeQuery(command.ShortcutHint, commandCodeQuery))
                 .ToList();
         }
 
@@ -152,29 +159,26 @@ namespace MyLauncher2.ViewModels
         /// <summary>
         /// 指定したコマンドがコード入力に一致するかを判定します。
         /// </summary>
-        private static bool MatchesCodeQuery(
-            string? commandCode,
-            string normalizedCode,
-            bool hasCode)
+        private static bool MatchesCodeQuery(string? commandCode, string commandCodeQuery)
         {
-            if (!hasCode)
+            if (string.IsNullOrWhiteSpace(commandCodeQuery))
             {
                 return true;
             }
 
-            var normalizedCommandCode = NormalizeCodeQuery(commandCode);
+            var normalizedCommandCode = NormalizeCommandCode(commandCode);
             if (string.IsNullOrWhiteSpace(normalizedCommandCode))
             {
                 return false;
             }
 
-            return normalizedCode.Length == 1
-                ? normalizedCommandCode.StartsWith(normalizedCode, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(normalizedCommandCode, normalizedCode, StringComparison.OrdinalIgnoreCase);
+            return commandCodeQuery.Length == 1
+                ? normalizedCommandCode.StartsWith(commandCodeQuery, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(normalizedCommandCode, commandCodeQuery, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
-        /// 1〜2 文字コード入力を正規化します。
+        /// 1〜4 文字コード入力を正規化します。
         /// </summary>
         private static string NormalizeCodeQuery(string? value)
         {
@@ -187,10 +191,28 @@ namespace MyLauncher2.ViewModels
                 .Trim()
                 .ToUpperInvariant()
                 .Where(char.IsAsciiLetter)
-                .Take(2)
+                .Take(4)
                 .ToArray());
 
             return normalized;
+        }
+
+        /// <summary>
+        /// コマンド 2 文字コードを正規化します。
+        /// </summary>
+        private static string NormalizeCommandCode(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            return new string(value
+                .Trim()
+                .ToUpperInvariant()
+                .Where(char.IsAsciiLetter)
+                .Take(2)
+                .ToArray());
         }
 
         /// <summary>
@@ -205,6 +227,68 @@ namespace MyLauncher2.ViewModels
             var first = (char)('A' + major);
             var second = (char)('A' + minor);
             return string.Concat(first, second);
+        }
+
+        /// <summary>
+        /// コード入力先頭 2 文字をカテゴリ選択へ解決します。
+        /// </summary>
+        private static void ResolveCategoryFilters(
+            IEnumerable<LauncherCommand> commands,
+            string normalizedCode,
+            string? selectedMajorCategory,
+            string? selectedMinorCategory,
+            out string majorFilter,
+            out string minorFilter)
+        {
+            majorFilter = string.IsNullOrWhiteSpace(selectedMajorCategory) ? AllCategoryOption : selectedMajorCategory;
+            minorFilter = string.IsNullOrWhiteSpace(selectedMinorCategory) ? AllCategoryOption : selectedMinorCategory;
+
+            var majorCategories = commands
+                .Select(command => command.MajorCategoryName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.CurrentCulture)
+                .OrderBy(name => name, StringComparer.CurrentCulture)
+                .ToList();
+
+            var majorEntries = new List<string> { AllCategoryOption };
+            majorEntries.AddRange(majorCategories!);
+
+            if (normalizedCode.Length >= 1)
+            {
+                var majorIndex = Math.Clamp(normalizedCode[0] - 'A', 0, 25);
+                if (majorIndex < majorEntries.Count)
+                {
+                    majorFilter = majorEntries[majorIndex];
+                }
+            }
+
+            var effectiveMajorFilter = majorFilter;
+            var minorCategories = commands
+                .Where(command => effectiveMajorFilter == AllCategoryOption
+                    || string.Equals(command.MajorCategoryName, effectiveMajorFilter, StringComparison.CurrentCulture))
+                .SelectMany(command => command.MinorCategoryNames)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.CurrentCulture)
+                .OrderBy(name => name, StringComparer.CurrentCulture)
+                .ToList();
+
+            var minorEntries = new List<string> { AllCategoryOption };
+            minorEntries.AddRange(minorCategories);
+
+            if (normalizedCode.Length >= 2)
+            {
+                var minorIndex = Math.Clamp(normalizedCode[1] - 'A', 0, 25);
+                if (minorIndex < minorEntries.Count)
+                {
+                    minorFilter = minorEntries[minorIndex];
+                    return;
+                }
+            }
+
+            if (normalizedCode.Length >= 1)
+            {
+                minorFilter = AllCategoryOption;
+            }
         }
 
         /// <summary>
