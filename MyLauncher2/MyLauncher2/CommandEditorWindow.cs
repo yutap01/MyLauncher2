@@ -24,7 +24,6 @@ public sealed class CommandEditorWindow : Window
     private readonly System.Windows.Controls.GroupBox _stepsGroupBox;
 
     private readonly ObservableCollection<LauncherCommandStep> _steps = new();
-    private readonly ObservableCollection<LauncherSubCommand> _subCommands = new();
 
     /// <summary>
     /// 編集後コマンド。
@@ -263,42 +262,17 @@ public sealed class CommandEditorWindow : Window
         System.Windows.Controls.Grid.SetRow(stepButtons, 1);
         stepsGrid.Children.Add(stepButtons);
 
-        var subCommandGroup = new System.Windows.Controls.GroupBox
+        var subCommandNote = new System.Windows.Controls.GroupBox
         {
-            Header = "サブコマンド（コンテキストメニュー表示・統計更新なし）"
+            Header = "サブコマンド（種別ごとに固定提供）"
         };
-        body.Children.Add(subCommandGroup);
+        body.Children.Add(subCommandNote);
 
-        var subGrid = new System.Windows.Controls.Grid { Margin = new Thickness(10) };
-        subGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        subGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-        subCommandGroup.Content = subGrid;
-
-        var subListBox = new System.Windows.Controls.ListBox
+        subCommandNote.Content = new System.Windows.Controls.TextBlock
         {
-            Height = 150,
-            ItemsSource = _subCommands,
-            DisplayMemberPath = nameof(LauncherSubCommand.Title)
+            Margin = new Thickness(10),
+            Text = "サブコマンドはコマンド種別に応じて自動表示されます。ここでは編集できません。"
         };
-        subGrid.Children.Add(subListBox);
-
-        var subButtons = new System.Windows.Controls.StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            Margin = new Thickness(0, 8, 0, 0)
-        };
-        var addSubButton = new System.Windows.Controls.Button { Content = "+ サブコマンド追加", MinWidth = 130, Margin = new Thickness(0, 0, 8, 0) };
-        addSubButton.Click += (_, _) => AddSubCommand();
-        subButtons.Children.Add(addSubButton);
-        var editSubButton = new System.Windows.Controls.Button { Content = "編集", MinWidth = 70, Margin = new Thickness(0, 0, 8, 0) };
-        editSubButton.Click += (_, _) => EditSelectedSubCommand(subListBox.SelectedItem as LauncherSubCommand);
-        subButtons.Children.Add(editSubButton);
-        var removeSubButton = new System.Windows.Controls.Button { Content = "削除", MinWidth = 70 };
-        removeSubButton.Click += (_, _) => RemoveSelectedSubCommand(subListBox.SelectedItem as LauncherSubCommand);
-        subButtons.Children.Add(removeSubButton);
-        System.Windows.Controls.Grid.SetRow(subButtons, 1);
-        subGrid.Children.Add(subButtons);
 
         var footer = new System.Windows.Controls.StackPanel
         {
@@ -356,11 +330,6 @@ public sealed class CommandEditorWindow : Window
         foreach (var step in command?.Steps ?? new List<LauncherCommandStep>())
         {
             _steps.Add(CloneStep(step));
-        }
-
-        foreach (var subCommand in command?.SubCommands ?? new List<LauncherSubCommand>())
-        {
-            _subCommands.Add(CloneSubCommand(subCommand));
         }
 
         if (_majorCategoryComboBox.Items.Count == 0)
@@ -455,43 +424,6 @@ public sealed class CommandEditorWindow : Window
         }
     }
 
-    private void AddSubCommand()
-    {
-        var editor = new SubCommandEditorWindow(null) { Owner = this };
-        if (editor.ShowDialog() == true && editor.SubCommand is not null)
-        {
-            _subCommands.Add(editor.SubCommand);
-        }
-    }
-
-    private void EditSelectedSubCommand(LauncherSubCommand? selected)
-    {
-        if (selected is null)
-        {
-            return;
-        }
-
-        var index = _subCommands.IndexOf(selected);
-        if (index < 0)
-        {
-            return;
-        }
-
-        var editor = new SubCommandEditorWindow(CloneSubCommand(selected)) { Owner = this };
-        if (editor.ShowDialog() == true && editor.SubCommand is not null)
-        {
-            _subCommands[index] = editor.SubCommand;
-        }
-    }
-
-    private void RemoveSelectedSubCommand(LauncherSubCommand? selected)
-    {
-        if (selected is not null)
-        {
-            _subCommands.Remove(selected);
-        }
-    }
-
     private void SaveAndClose()
     {
         var title = (_titleTextBox.Text ?? string.Empty).Trim();
@@ -539,7 +471,7 @@ public sealed class CommandEditorWindow : Window
             MinorCategoryIds = selectedMinors.Select(item => item.Id).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             MinorCategoryNames = selectedMinors.Select(item => item.Name).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.CurrentCulture).ToList(),
             Steps = _steps.Select(CloneStep).ToList(),
-            SubCommands = _subCommands.Select(CloneSubCommand).ToList()
+            SubCommands = new List<LauncherSubCommand>()
         };
 
         DialogResult = true;
@@ -560,18 +492,6 @@ public sealed class CommandEditorWindow : Window
         return new LauncherCommandStep
         {
             Id = string.IsNullOrWhiteSpace(source.Id) ? Guid.NewGuid().ToString("N") : source.Id,
-            Kind = source.Kind,
-            Target = source.Target,
-            Arguments = source.Arguments
-        };
-    }
-
-    private static LauncherSubCommand CloneSubCommand(LauncherSubCommand source)
-    {
-        return new LauncherSubCommand
-        {
-            Id = string.IsNullOrWhiteSpace(source.Id) ? Guid.NewGuid().ToString("N") : source.Id,
-            Title = source.Title,
             Kind = source.Kind,
             Target = source.Target,
             Arguments = source.Arguments
@@ -676,121 +596,4 @@ public sealed class CommandEditorWindow : Window
         }
     }
 
-    private sealed class SubCommandEditorWindow : Window
-    {
-        private readonly System.Windows.Controls.TextBox _titleTextBox;
-        private readonly System.Windows.Controls.ComboBox _kindComboBox;
-        private readonly System.Windows.Controls.TextBox _targetTextBox;
-        private readonly System.Windows.Controls.TextBox _argumentsTextBox;
-
-        public LauncherSubCommand? SubCommand { get; private set; }
-
-        public SubCommandEditorWindow(LauncherSubCommand? subCommand)
-        {
-            Title = subCommand is null ? "サブコマンド追加" : "サブコマンド編集";
-            Width = 580;
-            Height = 300;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            ResizeMode = ResizeMode.NoResize;
-
-            var root = new System.Windows.Controls.Grid { Margin = new Thickness(12) };
-            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-            root.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(120) });
-            root.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Content = root;
-
-            root.Children.Add(new System.Windows.Controls.TextBlock { Text = "タイトル", VerticalAlignment = VerticalAlignment.Center });
-            _titleTextBox = new System.Windows.Controls.TextBox { Margin = new Thickness(8, 0, 0, 8) };
-            System.Windows.Controls.Grid.SetColumn(_titleTextBox, 1);
-            root.Children.Add(_titleTextBox);
-
-            var kindLabel = new System.Windows.Controls.TextBlock { Text = "種別", VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Controls.Grid.SetRow(kindLabel, 1);
-            root.Children.Add(kindLabel);
-            _kindComboBox = new System.Windows.Controls.ComboBox
-            {
-                Margin = new Thickness(8, 0, 0, 8),
-                ItemsSource = Enum.GetValues<LauncherCommandKind>()
-            };
-            System.Windows.Controls.Grid.SetRow(_kindComboBox, 1);
-            System.Windows.Controls.Grid.SetColumn(_kindComboBox, 1);
-            root.Children.Add(_kindComboBox);
-
-            var targetLabel = new System.Windows.Controls.TextBlock { Text = "Target", VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Controls.Grid.SetRow(targetLabel, 2);
-            root.Children.Add(targetLabel);
-            _targetTextBox = new System.Windows.Controls.TextBox { Margin = new Thickness(8, 0, 0, 8) };
-            System.Windows.Controls.Grid.SetRow(_targetTextBox, 2);
-            System.Windows.Controls.Grid.SetColumn(_targetTextBox, 1);
-            root.Children.Add(_targetTextBox);
-
-            var argLabel = new System.Windows.Controls.TextBlock { Text = "引数", VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Controls.Grid.SetRow(argLabel, 3);
-            root.Children.Add(argLabel);
-            _argumentsTextBox = new System.Windows.Controls.TextBox { Margin = new Thickness(8, 0, 0, 8) };
-            System.Windows.Controls.Grid.SetRow(_argumentsTextBox, 3);
-            System.Windows.Controls.Grid.SetColumn(_argumentsTextBox, 1);
-            root.Children.Add(_argumentsTextBox);
-
-            var footer = new System.Windows.Controls.StackPanel
-            {
-                Orientation = System.Windows.Controls.Orientation.Horizontal,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                Margin = new Thickness(0, 8, 0, 0)
-            };
-            var cancel = new System.Windows.Controls.Button { Content = "キャンセル", IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
-            footer.Children.Add(cancel);
-            var save = new System.Windows.Controls.Button { Content = "保存", IsDefault = true, MinWidth = 90 };
-            save.Click += (_, _) => Save();
-            footer.Children.Add(save);
-            System.Windows.Controls.Grid.SetRow(footer, 4);
-            System.Windows.Controls.Grid.SetColumnSpan(footer, 2);
-            root.Children.Add(footer);
-
-            _titleTextBox.Text = subCommand?.Title ?? string.Empty;
-            _kindComboBox.SelectedItem = subCommand?.Kind ?? LauncherCommandKind.Application;
-            _targetTextBox.Text = subCommand?.Target ?? string.Empty;
-            _argumentsTextBox.Text = subCommand?.Arguments ?? string.Empty;
-            SubCommand = subCommand;
-        }
-
-        private void Save()
-        {
-            var title = (_titleTextBox.Text ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                System.Windows.MessageBox.Show("サブコマンドのタイトルは必須です。", "MyLauncher2", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                _titleTextBox.Focus();
-                return;
-            }
-
-            if (_kindComboBox.SelectedItem is not LauncherCommandKind kind)
-            {
-                return;
-            }
-
-            var target = (_targetTextBox.Text ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(target))
-            {
-                System.Windows.MessageBox.Show("サブコマンドの Target は必須です。", "MyLauncher2", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                _targetTextBox.Focus();
-                return;
-            }
-
-            SubCommand = new LauncherSubCommand
-            {
-                Id = SubCommand?.Id ?? Guid.NewGuid().ToString("N"),
-                Title = title,
-                Kind = kind,
-                Target = target,
-                Arguments = (_argumentsTextBox.Text ?? string.Empty).Trim()
-            };
-
-            DialogResult = true;
-        }
     }
-}

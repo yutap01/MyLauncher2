@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace MyLauncher2.Models;
 
 /// <summary>
-/// ランチャーに登録される単一コマンド、付随サブコマンド、および複合実行ステップを表します。
+/// ランチャーに登録される単一コマンドと複合実行ステップを表します。
 /// </summary>
 public sealed class LauncherCommand
 {
@@ -98,7 +98,8 @@ public sealed class LauncherCommand
     public DateTimeOffset? LastUsedAt { get; set; }
 
     /// <summary>
-    /// 右クリック等から呼び出す付随サブコマンド一覧を取得または設定します。
+    /// 旧データ互換のために保持する付随サブコマンド一覧を取得または設定します。
+    /// 実行時は <see cref="LauncherCommandKind"/> ごとの固定サブコマンド定義が優先されます。
     /// </summary>
     [JsonPropertyName("subCommands")]
     public List<LauncherSubCommand> SubCommands { get; set; } = new();
@@ -113,7 +114,7 @@ public sealed class LauncherCommand
 }
 
 /// <summary>
-/// <see cref="LauncherCommand"/> に紐づく右クリック等の付随サブコマンドを表します。
+/// 旧データ互換として保持する付随サブコマンド定義を表します。
 /// </summary>
 public sealed class LauncherSubCommand
 {

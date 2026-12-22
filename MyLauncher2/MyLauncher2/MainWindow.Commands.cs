@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using MyLauncher2.Models;
 
@@ -64,26 +65,36 @@ public partial class MainWindow
         executeMenu.Click += OnExecuteMenuItemClick;
         contextMenu.Items.Add(executeMenu);
 
-        if (selected.SubCommands.Count > 0)
+        if (System.Windows.Application.Current is App app)
         {
-            var subCommandsMenu = new System.Windows.Controls.MenuItem
+            var subCommands = app.GetFixedSubCommandsForUi(selected);
+            if (subCommands.Count > 0)
             {
-                Header = "サブコマンド"
-            };
-
-            foreach (var subCommand in selected.SubCommands)
-            {
-                var menuItem = new System.Windows.Controls.MenuItem
+                var subCommandsMenu = new System.Windows.Controls.MenuItem
                 {
-                    Header = subCommand.Title,
-                    Tag = subCommand
+                    Header = "サブコマンド"
                 };
-                menuItem.Click += OnSubCommandMenuItemClick;
-                subCommandsMenu.Items.Add(menuItem);
-            }
 
-            contextMenu.Items.Add(new System.Windows.Controls.Separator());
-            contextMenu.Items.Add(subCommandsMenu);
+                foreach (var subCommand in subCommands)
+                {
+                    var menuItem = new System.Windows.Controls.MenuItem
+                    {
+                        Header = subCommand.Title,
+                        Tag = new SubCommandMenuContext(selected, subCommand.Action),
+                        IsEnabled = subCommand.IsEnabled
+                    };
+                    if (!subCommand.IsEnabled && !string.IsNullOrWhiteSpace(subCommand.DisabledReason))
+                    {
+                        menuItem.ToolTip = subCommand.DisabledReason;
+                    }
+
+                    menuItem.Click += OnSubCommandMenuItemClick;
+                    subCommandsMenu.Items.Add(menuItem);
+                }
+
+                contextMenu.Items.Add(new System.Windows.Controls.Separator());
+                contextMenu.Items.Add(subCommandsMenu);
+            }
         }
 
         contextMenu.Items.Add(new System.Windows.Controls.Separator());
@@ -117,8 +128,14 @@ public partial class MainWindow
 
     private async void OnSubCommandMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.MenuItem { Tag: LauncherSubCommand subCommand })
+        if (sender is not System.Windows.Controls.MenuItem { Tag: SubCommandMenuContext context })
         {
+            return;
+        }
+
+        if (context.Action == LauncherSubCommandAction.CompositeShowSteps)
+        {
+            ShowCompositeSteps(context.Command);
             return;
         }
 
@@ -127,7 +144,7 @@ public partial class MainWindow
             return;
         }
 
-        var succeeded = await app.ExecuteSubCommandFromUiAsync(subCommand).ConfigureAwait(true);
+        var succeeded = await app.ExecuteSubCommandFromUiAsync(context.Command, context.Action).ConfigureAwait(true);
         if (succeeded)
         {
             Hide();
@@ -189,6 +206,30 @@ public partial class MainWindow
         app.DeleteCommandFromUi(command);
     }
 
+    private static void ShowCompositeSteps(LauncherCommand command)
+    {
+        if (command.Steps.Count == 0)
+        {
+            System.Windows.MessageBox.Show(
+                "ステップは未設定です。",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Information);
+            return;
+        }
+
+        var lines = command.Steps
+            .Select((step, index) => $"{index + 1}. [{step.Kind}] {step.Target}")
+            .ToArray();
+
+        var message = string.Join(Environment.NewLine, lines);
+        System.Windows.MessageBox.Show(
+            message,
+            "ステップ一覧",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
     private async Task ExecuteCommandAsync(LauncherCommand command)
     {
         if (_isExecuting)
@@ -215,4 +256,6 @@ public partial class MainWindow
             _isExecuting = false;
         }
     }
+
+    private sealed record SubCommandMenuContext(LauncherCommand Command, LauncherSubCommandAction Action);
 }

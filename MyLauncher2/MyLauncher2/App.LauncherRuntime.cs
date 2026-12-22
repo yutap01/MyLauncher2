@@ -87,16 +87,28 @@ public partial class App
     }
 
     /// <summary>
-    /// ランチャー画面から選択されたサブコマンドを実行します。
+    /// ランチャー画面に表示する固定サブコマンド一覧を取得します。
     /// </summary>
-    /// <param name="subCommand">実行対象サブコマンド。</param>
+    /// <param name="command">対象コマンド。</param>
+    public IReadOnlyList<LauncherSubCommandDefinition> GetFixedSubCommandsForUi(LauncherCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return LauncherSubCommandCatalog.GetForCommand(command);
+    }
+
+    /// <summary>
+    /// ランチャー画面から選択された固定サブコマンドを実行します。
+    /// </summary>
+    /// <param name="command">親コマンド。</param>
+    /// <param name="action">実行対象サブコマンド種別。</param>
     /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>実行成功時は true。</returns>
     public Task<bool> ExecuteSubCommandFromUiAsync(
-        LauncherSubCommand subCommand,
+        LauncherCommand command,
+        LauncherSubCommandAction action,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(subCommand);
+        ArgumentNullException.ThrowIfNull(command);
 
         var executor = _commandExecutionService;
         if (executor is null)
@@ -104,7 +116,7 @@ public partial class App
             return Task.FromResult(false);
         }
 
-        return executor.ExecuteSubCommandAsync(subCommand, cancellationToken);
+        return executor.ExecuteSubCommandAsync(command, action, cancellationToken);
     }
 
     /// <summary>
