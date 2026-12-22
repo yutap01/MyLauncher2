@@ -1,33 +1,90 @@
-﻿// ファイルパス: App.Commands.cs（全文・コマンド永続化）
-using System;
+﻿using System;
+using System.Linq;
 using MyLauncher2.Models;
+using MyLauncher2.Models.Seed;
 using MyLauncher2.Services;
+using MyLauncher2.Services.Seed;
 
 namespace MyLauncher2;
 
+/// <summary>
+/// コマンドストアの初期化、固定データ仮投入、および CRUD 永続化を担当する部分クラスです。
+/// </summary>
 public partial class App
 {
     #region フィールド
 
-    // コマンド永続化ストアとメモリ上のドキュメント参照
+    /// <summary>
+    /// コマンド永続化ストアのインスタンスです。
+    /// </summary>
     private CommandStoreService? _commandStoreService;
+
+    /// <summary>
+    /// メモリ上で管理するコマンドドキュメントです。
+    /// </summary>
     private CommandsDocument? _commandsDocument;
+
+    /// <summary>
+    /// 起動時仮投入・整合性検証に用いる固定データカタログです。
+    /// </summary>
+    private LauncherSeedCatalog? _seedCatalog;
 
     #endregion
 
     #region 初期化・CRUD
 
     /// <summary>
-    /// <see cref="CommandStoreService"/> を初期化し、<c>Commands.json</c> を読み込みます。
+    /// 起動時検証用に固定データカタログを生成して保持します。
+    /// </summary>
+    private void PrepareSeedCatalogForStartup()
+    {
+        // 実在するストア反映APIへ接続するまでは、メモリ上の整合性検証のみ行う
+        _seedCatalog = LauncherSeedDataProvider.CreateCatalog();
+    }
+
+    /// <summary>
+    /// <see cref="CommandStoreService"/> を初期化し、<c>Commands.json</c> または固定データをメモリへ読み込みます。
     /// </summary>
     private void InitializeCommandStore()
     {
-        // 起動時は読み込みのみ行い、未存在でも自動生成しない
+        // 永続化先パスを解決してストアを初期化する（既存コンストラクタに合わせて調整）
         var commandsPath = ResolveAppDataFilePath(CommandsFileName);
-        var store = new CommandStoreService(commandsPath);
+        _commandStoreService = new CommandStoreService(commandsPath);
 
-        _commandStoreService = store;
-        _commandsDocument = store.Load();
+        // 既存ストアからドキュメントを読み込む（未作成・null 時は既定ドキュメントを使用）
+        var document = _commandStoreService.Load() ?? new CommandsDocument();
+        _commandsDocument = document;
+
+        // コマンドが空の場合のみ固定データをメモリへ仮投入する（ファイル自動生成はしない）
+        if (_commandsDocument.Commands.Count == 0)
+        {
+            var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
+            ApplySeedCatalogToMemory(seedCatalog, _commandsDocument);
+        }
+    }
+
+    /// <summary>
+    /// 固定データカタログをメモリ上の <see cref="CommandsDocument"/> へ反映します。
+    /// </summary>
+    /// <param name="catalog">反映する固定データカタログ。</param>
+    /// <param name="targetDocument">反映先のドキュメント。</param>
+    private void ApplySeedCatalogToMemory(LauncherSeedCatalog catalog, CommandsDocument targetDocument)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(targetDocument);
+
+        // 後続の参照・検証用にカタログを保持する
+        _seedCatalog = catalog;
+
+        // 重複を避けつつ固定コマンドをメモリ上へ投入する（ディスク自動保存はしない）
+        var existingIds = targetDocument.Commands.Select(command => command.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in catalog.Commands)
+        {
+            if (existingIds.Add(item.Command.Id))
+            {
+                targetDocument.Commands.Add(item.Command);
+            }
+        }
     }
 
     /// <summary>
