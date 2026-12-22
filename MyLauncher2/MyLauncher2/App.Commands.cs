@@ -153,6 +153,7 @@ public partial class App
         });
 
         PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
         return true;
     }
 
@@ -194,7 +195,210 @@ public partial class App
         });
 
         PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
         return true;
+    }
+
+    /// <summary>
+    /// 大分類名を更新して保存します。
+    /// </summary>
+    public bool UpdateMajorCategoryAndSave(string majorCategoryId, string name)
+    {
+        if (_commandsDocument is null)
+        {
+            return false;
+        }
+
+        var normalizedMajorId = majorCategoryId?.Trim();
+        var trimmedName = name?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedMajorId) || string.IsNullOrWhiteSpace(trimmedName))
+        {
+            return false;
+        }
+
+        var major = _commandsDocument.MajorCategories.FirstOrDefault(item => string.Equals(item.Id, normalizedMajorId, StringComparison.OrdinalIgnoreCase));
+        if (major is null)
+        {
+            return false;
+        }
+
+        if (_commandsDocument.MajorCategories.Any(item =>
+            !string.Equals(item.Id, normalizedMajorId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Name, trimmedName, StringComparison.CurrentCulture)))
+        {
+            return false;
+        }
+
+        major.Name = trimmedName;
+        foreach (var command in _commandsDocument.Commands.Where(command => string.Equals(command.MajorCategoryId, normalizedMajorId, StringComparison.OrdinalIgnoreCase)))
+        {
+            command.MajorCategoryName = trimmedName;
+        }
+
+        PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
+        return true;
+    }
+
+    /// <summary>
+    /// 小分類名を更新して保存します。
+    /// </summary>
+    public bool UpdateMinorCategoryAndSave(string minorCategoryId, string name)
+    {
+        if (_commandsDocument is null)
+        {
+            return false;
+        }
+
+        var normalizedMinorId = minorCategoryId?.Trim();
+        var trimmedName = name?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedMinorId) || string.IsNullOrWhiteSpace(trimmedName))
+        {
+            return false;
+        }
+
+        var minor = _commandsDocument.MinorCategories.FirstOrDefault(item => string.Equals(item.Id, normalizedMinorId, StringComparison.OrdinalIgnoreCase));
+        if (minor is null)
+        {
+            return false;
+        }
+
+        if (_commandsDocument.MinorCategories.Any(item =>
+            !string.Equals(item.Id, normalizedMinorId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.MajorCategoryId, minor.MajorCategoryId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Name, trimmedName, StringComparison.CurrentCulture)))
+        {
+            return false;
+        }
+
+        minor.Name = trimmedName;
+
+        foreach (var command in _commandsDocument.Commands)
+        {
+            for (var index = 0; index < command.MinorCategoryIds.Count; index++)
+            {
+                if (!string.Equals(command.MinorCategoryIds[index], normalizedMinorId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (index < command.MinorCategoryNames.Count)
+                {
+                    command.MinorCategoryNames[index] = trimmedName;
+                }
+                else
+                {
+                    command.MinorCategoryNames.Add(trimmedName);
+                }
+            }
+        }
+
+        PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
+        return true;
+    }
+
+    /// <summary>
+    /// 大分類を削除して保存します（配下小分類も削除）。
+    /// </summary>
+    public bool RemoveMajorCategoryAndSave(string majorCategoryId)
+    {
+        if (_commandsDocument is null || string.IsNullOrWhiteSpace(majorCategoryId))
+        {
+            return false;
+        }
+
+        var normalizedMajorId = majorCategoryId.Trim();
+        var removedMajor = _commandsDocument.MajorCategories.RemoveAll(item => string.Equals(item.Id, normalizedMajorId, StringComparison.OrdinalIgnoreCase));
+        if (removedMajor <= 0)
+        {
+            return false;
+        }
+
+        var removedMinorIds = _commandsDocument.MinorCategories
+            .Where(item => string.Equals(item.MajorCategoryId, normalizedMajorId, StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        _commandsDocument.MinorCategories.RemoveAll(item => string.Equals(item.MajorCategoryId, normalizedMajorId, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var command in _commandsDocument.Commands)
+        {
+            if (string.Equals(command.MajorCategoryId, normalizedMajorId, StringComparison.OrdinalIgnoreCase))
+            {
+                command.MajorCategoryId = null;
+                command.MajorCategoryName = null;
+            }
+
+            if (removedMinorIds.Count > 0)
+            {
+                RemoveMinorReferences(command, removedMinorIds);
+            }
+        }
+
+        PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
+        return true;
+    }
+
+    /// <summary>
+    /// 小分類を削除して保存します。
+    /// </summary>
+    public bool RemoveMinorCategoryAndSave(string minorCategoryId)
+    {
+        if (_commandsDocument is null || string.IsNullOrWhiteSpace(minorCategoryId))
+        {
+            return false;
+        }
+
+        var normalizedMinorId = minorCategoryId.Trim();
+        var removed = _commandsDocument.MinorCategories.RemoveAll(item => string.Equals(item.Id, normalizedMinorId, StringComparison.OrdinalIgnoreCase));
+        if (removed <= 0)
+        {
+            return false;
+        }
+
+        var removedMinorIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { normalizedMinorId };
+        foreach (var command in _commandsDocument.Commands)
+        {
+            RemoveMinorReferences(command, removedMinorIds);
+        }
+
+        PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
+        return true;
+    }
+
+    /// <summary>
+    /// コマンドから指定小分類参照を取り除きます。
+    /// </summary>
+    private static void RemoveMinorReferences(LauncherCommand command, HashSet<string> removedMinorIds)
+    {
+        if (command.MinorCategoryIds.Count == 0)
+        {
+            return;
+        }
+
+        var keptIds = new List<string>();
+        var keptNames = new List<string>();
+
+        for (var index = 0; index < command.MinorCategoryIds.Count; index++)
+        {
+            var minorId = command.MinorCategoryIds[index];
+            if (removedMinorIds.Contains(minorId))
+            {
+                continue;
+            }
+
+            keptIds.Add(minorId);
+            if (index < command.MinorCategoryNames.Count)
+            {
+                keptNames.Add(command.MinorCategoryNames[index]);
+            }
+        }
+
+        command.MinorCategoryIds = keptIds;
+        command.MinorCategoryNames = keptNames;
     }
 
     /// <summary>

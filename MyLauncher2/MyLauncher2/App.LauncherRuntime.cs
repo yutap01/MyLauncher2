@@ -185,6 +185,10 @@ public partial class App
                 OpenCommandEditorFromUi,
                 AddMajorCategoryAndSave,
                 AddMinorCategoryAndSave,
+                UpdateMajorCategoryAndSave,
+                UpdateMinorCategoryAndSave,
+                RemoveMajorCategoryAndSave,
+                RemoveMinorCategoryAndSave,
                 DeleteCommandFromUi,
                 UsageStatsStore)
             {

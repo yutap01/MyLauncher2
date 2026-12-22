@@ -22,6 +22,10 @@ public sealed class CommandManagementWindow : Window
     private readonly Func<Window, LauncherCommand?, bool> _openEditorAction;
     private readonly Func<string, bool> _addMajorCategoryAction;
     private readonly Func<string, string, bool> _addMinorCategoryAction;
+    private readonly Func<string, string, bool> _updateMajorCategoryAction;
+    private readonly Func<string, string, bool> _updateMinorCategoryAction;
+    private readonly Func<string, bool> _removeMajorCategoryAction;
+    private readonly Func<string, bool> _removeMinorCategoryAction;
     private readonly Action<LauncherCommand> _deleteAction;
     private readonly CommandUsageStatsStoreService? _usageStatsStore;
 
@@ -49,6 +53,10 @@ public sealed class CommandManagementWindow : Window
         Func<Window, LauncherCommand?, bool> openEditorAction,
         Func<string, bool> addMajorCategoryAction,
         Func<string, string, bool> addMinorCategoryAction,
+        Func<string, string, bool> updateMajorCategoryAction,
+        Func<string, string, bool> updateMinorCategoryAction,
+        Func<string, bool> removeMajorCategoryAction,
+        Func<string, bool> removeMinorCategoryAction,
         Action<LauncherCommand> deleteAction,
         CommandUsageStatsStoreService? usageStatsStore)
     {
@@ -58,6 +66,10 @@ public sealed class CommandManagementWindow : Window
         _openEditorAction = openEditorAction ?? throw new ArgumentNullException(nameof(openEditorAction));
         _addMajorCategoryAction = addMajorCategoryAction ?? throw new ArgumentNullException(nameof(addMajorCategoryAction));
         _addMinorCategoryAction = addMinorCategoryAction ?? throw new ArgumentNullException(nameof(addMinorCategoryAction));
+        _updateMajorCategoryAction = updateMajorCategoryAction ?? throw new ArgumentNullException(nameof(updateMajorCategoryAction));
+        _updateMinorCategoryAction = updateMinorCategoryAction ?? throw new ArgumentNullException(nameof(updateMinorCategoryAction));
+        _removeMajorCategoryAction = removeMajorCategoryAction ?? throw new ArgumentNullException(nameof(removeMajorCategoryAction));
+        _removeMinorCategoryAction = removeMinorCategoryAction ?? throw new ArgumentNullException(nameof(removeMinorCategoryAction));
         _deleteAction = deleteAction ?? throw new ArgumentNullException(nameof(deleteAction));
         _usageStatsStore = usageStatsStore;
 
@@ -116,6 +128,24 @@ public sealed class CommandManagementWindow : Window
         };
         addMinorButton.Click += (_, _) => AddMinorCategory();
         categoryFooter.Children.Add(addMinorButton);
+
+        var editCategoryButton = new System.Windows.Controls.Button
+        {
+            Content = "カテゴリ編集",
+            MinWidth = 96,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        editCategoryButton.Click += (_, _) => EditSelectedCategory();
+        categoryFooter.Children.Add(editCategoryButton);
+
+        var removeCategoryButton = new System.Windows.Controls.Button
+        {
+            Content = "カテゴリ削除",
+            MinWidth = 96,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        removeCategoryButton.Click += (_, _) => RemoveSelectedCategory();
+        categoryFooter.Children.Add(removeCategoryButton);
         System.Windows.Controls.Grid.SetRow(categoryFooter, 2);
         leftPanel.Children.Add(categoryFooter);
 
@@ -467,6 +497,142 @@ public sealed class CommandManagementWindow : Window
         ReloadData();
     }
 
+    private void EditSelectedCategory()
+    {
+        var selectedCategory = _categoryListBox.SelectedItem as CategoryNode;
+        if (selectedCategory is null)
+        {
+            return;
+        }
+
+        var majorId = ResolveSelectedMajorCategoryId(selectedCategory.Key);
+        var minorId = ResolveSelectedMinorCategoryId(selectedCategory.Key);
+
+        if (!string.IsNullOrWhiteSpace(minorId))
+        {
+            var currentName = ResolveMinorCategoryName(minorId) ?? string.Empty;
+            var name = PromptCategoryName("小分類を編集", "小分類名", currentName);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            if (!_updateMinorCategoryAction(minorId, name))
+            {
+                System.Windows.MessageBox.Show(
+                    "小分類を更新できませんでした。既存名との重複を確認してください。",
+                    "MyLauncher2",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            ReloadData();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(majorId))
+        {
+            var currentName = ResolveMajorCategoryName(majorId) ?? string.Empty;
+            var name = PromptCategoryName("大分類を編集", "大分類名", currentName);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            if (!_updateMajorCategoryAction(majorId, name))
+            {
+                System.Windows.MessageBox.Show(
+                    "大分類を更新できませんでした。既存名との重複を確認してください。",
+                    "MyLauncher2",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            ReloadData();
+            return;
+        }
+
+        System.Windows.MessageBox.Show(
+            "編集対象のカテゴリを選択してください。",
+            "MyLauncher2",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
+    private void RemoveSelectedCategory()
+    {
+        var selectedCategory = _categoryListBox.SelectedItem as CategoryNode;
+        if (selectedCategory is null)
+        {
+            return;
+        }
+
+        var majorId = ResolveSelectedMajorCategoryId(selectedCategory.Key);
+        var minorId = ResolveSelectedMinorCategoryId(selectedCategory.Key);
+
+        if (!string.IsNullOrWhiteSpace(minorId))
+        {
+            var result = System.Windows.MessageBox.Show(
+                "選択した小分類を削除します。関連するコマンドの割り当ても解除されます。よろしいですか？",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning,
+                System.Windows.MessageBoxResult.No);
+            if (result != System.Windows.MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            if (!_removeMinorCategoryAction(minorId))
+            {
+                System.Windows.MessageBox.Show(
+                    "小分類を削除できませんでした。",
+                    "MyLauncher2",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            ReloadData();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(majorId))
+        {
+            var result = System.Windows.MessageBox.Show(
+                "選択した大分類を削除します。配下小分類と関連するコマンド割り当ても解除されます。よろしいですか？",
+                "MyLauncher2",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning,
+                System.Windows.MessageBoxResult.No);
+            if (result != System.Windows.MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            if (!_removeMajorCategoryAction(majorId))
+            {
+                System.Windows.MessageBox.Show(
+                    "大分類を削除できませんでした。",
+                    "MyLauncher2",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            ReloadData();
+            return;
+        }
+
+        System.Windows.MessageBox.Show(
+            "削除対象のカテゴリを選択してください。",
+            "MyLauncher2",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
     private static string? ResolveSelectedMajorCategoryId(string? categoryKey)
     {
         if (string.IsNullOrWhiteSpace(categoryKey))
@@ -488,9 +654,30 @@ public sealed class CommandManagementWindow : Window
         return null;
     }
 
-    private static string? PromptCategoryName(string title, string label)
+    private static string? ResolveSelectedMinorCategoryId(string? categoryKey)
     {
-        var dialog = new SimpleTextInputWindow(title, label);
+        if (string.IsNullOrWhiteSpace(categoryKey) || !categoryKey.StartsWith("MINID:", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var parts = categoryKey.Split(':', 3);
+        return parts.Length == 3 ? parts[2] : null;
+    }
+
+    private string? ResolveMajorCategoryName(string majorId)
+    {
+        return _allMajorCategories.FirstOrDefault(item => string.Equals(item.Id, majorId, StringComparison.OrdinalIgnoreCase))?.Name;
+    }
+
+    private string? ResolveMinorCategoryName(string minorId)
+    {
+        return _allMinorCategories.FirstOrDefault(item => string.Equals(item.Id, minorId, StringComparison.OrdinalIgnoreCase))?.Name;
+    }
+
+    private static string? PromptCategoryName(string title, string label, string? initialValue = null)
+    {
+        var dialog = new SimpleTextInputWindow(title, label, initialValue);
         return dialog.ShowDialog() == true ? dialog.InputText?.Trim() : null;
     }
 
@@ -593,7 +780,7 @@ public sealed class CommandManagementWindow : Window
     {
         private readonly System.Windows.Controls.TextBox _textBox;
 
-        public SimpleTextInputWindow(string title, string label)
+        public SimpleTextInputWindow(string title, string label, string? initialValue)
         {
             Title = title;
             Width = 420;
@@ -613,7 +800,10 @@ public sealed class CommandManagementWindow : Window
                 Margin = new Thickness(0, 0, 0, 6)
             });
 
-            _textBox = new System.Windows.Controls.TextBox();
+            _textBox = new System.Windows.Controls.TextBox
+            {
+                Text = initialValue ?? string.Empty
+            };
             System.Windows.Controls.Grid.SetRow(_textBox, 1);
             root.Children.Add(_textBox);
 
@@ -638,6 +828,12 @@ public sealed class CommandManagementWindow : Window
                 IsDefault = true
             };
             save.Click += (_, _) => Save();
+
+            Loaded += (_, _) =>
+            {
+                _textBox.Focus();
+                _textBox.SelectAll();
+            };
             buttons.Children.Add(save);
             System.Windows.Controls.Grid.SetRow(buttons, 2);
             root.Children.Add(buttons);
