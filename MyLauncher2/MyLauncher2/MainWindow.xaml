@@ -25,11 +25,18 @@
              FontSize="14"
              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
 
-        <!-- コマンド一覧（右端に ShortcutHint バッジを表示） -->
-        <ListBox Grid.Row="1"
+        <!-- コマンド一覧（ダブルクリックまたは Enter で実行、右クリックでサブコマンド表示） -->
+        <ListBox x:Name="CommandListBox"
+             Grid.Row="1"
              ItemsSource="{Binding VisibleCommands}"
              HorizontalContentAlignment="Stretch"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             MouseDoubleClick="CommandListBox_MouseDoubleClick"
+             PreviewKeyDown="CommandListBox_PreviewKeyDown"
+             ContextMenuOpening="CommandListBox_ContextMenuOpening">
+            <ListBox.ContextMenu>
+                <ContextMenu />
+            </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Grid Margin="6,4">

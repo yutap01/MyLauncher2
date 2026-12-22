@@ -49,6 +49,7 @@ public partial class App : Application
         InitializeCommandStore();
         InitializeUsageStatsStore();
         InitializeTriggerHooks();
+        InitializeLauncherRuntime();
     }
 
     /// <summary>
@@ -59,6 +60,7 @@ public partial class App : Application
     {
         // 二重実行・再入を防ぎつつ、保存とフック解除を完了させる
         ShutdownPersistenceAndHooks("OnExit");
+        DisposeLauncherRuntime();
         base.OnExit(e);
     }
 
@@ -109,9 +111,9 @@ public partial class App : Application
     /// </summary>
     private void WarmUpLauncherWindow()
     {
-        // 非表示のまま生成して初回表示時の待ち時間を減らす
+        // 初回表示のちらつき抑制のため描画のみ事前実行する
         var window = EnsureMainWindow();
-        window.Hide();
+        window.WarmUp();
     }
 
     /// <summary>
@@ -128,8 +130,9 @@ public partial class App : Application
             return;
         }
 
-        // すでに表示中の場合は前面へ復帰する
+        // すでに表示中の場合は前面へ復帰し、入力欄へフォーカスする
         window.Activate();
+        window.FocusCodeInputBox(selectAll: true);
     }
 
     /// <summary>
@@ -145,6 +148,7 @@ public partial class App : Application
             window.IsVisibleChanged += OnMainWindowIsVisibleChanged;
             window.Closed += OnMainWindowClosed;
             _mainWindow = window;
+            BindWindowRuntime(window);
         }
 
         MainWindow = _mainWindow;

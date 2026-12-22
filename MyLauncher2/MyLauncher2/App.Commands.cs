@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using MyLauncher2.Models;
 using MyLauncher2.Models.Seed;
@@ -55,12 +56,27 @@ public partial class App
         var document = _commandStoreService.Load() ?? new CommandsDocument();
         _commandsDocument = document;
 
-        // コマンドが空の場合のみ固定データをメモリへ仮投入する（ファイル自動生成はしない）
+        // コマンドが空の場合のみ固定データを投入し、初期状態を永続化する
         if (_commandsDocument.Commands.Count == 0)
         {
             var seedCatalog = LauncherSeedDataProvider.CreateCatalog();
             ApplySeedCatalogToMemory(seedCatalog, _commandsDocument);
+            PersistCommandsWithBackup();
         }
+    }
+
+    /// <summary>
+    /// メモリ上の最新コマンド一覧スナップショットを取得します。
+    /// </summary>
+    /// <returns>現在のコマンド一覧。未初期化時は空配列。</returns>
+    public IReadOnlyList<LauncherCommand> GetCommandsSnapshot()
+    {
+        if (_commandsDocument is null)
+        {
+            return Array.Empty<LauncherCommand>();
+        }
+
+        return _commandsDocument.Commands.ToList();
     }
 
     /// <summary>
@@ -103,6 +119,7 @@ public partial class App
         // メモリ上の定義を更新した直後にバックアップ付きで永続化する
         _commandsDocument.Commands.Add(command);
         PersistCommandsWithBackup();
+        RefreshCommandListViewModel();
     }
 
     /// <summary>
@@ -136,6 +153,7 @@ public partial class App
         var pathsToInvalidate = ExtractIconTargetPaths(previousCommand)
             .Concat(ExtractIconTargetPaths(command));
         InvalidateIconCacheForPaths(pathsToInvalidate);
+        RefreshCommandListViewModel();
         return true;
     }
 
@@ -167,6 +185,7 @@ public partial class App
         PersistCommandsWithBackup();
         var pathsToInvalidate = removedCommands.SelectMany(ExtractIconTargetPaths);
         InvalidateIconCacheForPaths(pathsToInvalidate);
+        RefreshCommandListViewModel();
         return true;
     }
 

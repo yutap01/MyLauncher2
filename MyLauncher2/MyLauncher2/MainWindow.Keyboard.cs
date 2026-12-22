@@ -74,7 +74,7 @@ namespace MyLauncher2.Views
                 return;
             }
 
-            if (e.Key == Key.Space)
+            if (e.Key == Key.Space && !IsTextInputFocused())
             {
                 // 検索ボックス外での Space のみ非表示として扱う
                 Hide();
