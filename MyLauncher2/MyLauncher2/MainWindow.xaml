@@ -36,6 +36,7 @@
                          FontSize="14"
                          MaxLength="2"
                          CharacterCasing="Upper"
+                         PreviewKeyDown="CodeInputBox_PreviewKeyDown"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
@@ -94,17 +95,30 @@
                       Padding="6,4" />
         </Grid>
 
-        <TextBlock Grid.Row="2"
-                   Margin="0,0,0,6"
-                   FontWeight="SemiBold"
-                   Text="コマンド一覧" />
+        <Grid Grid.Row="2" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="0"
+                       FontWeight="SemiBold"
+                       Text="コマンド一覧" />
+            <TextBlock x:Name="SelectedCommandTextBlock"
+                       Grid.Column="1"
+                       Margin="12,0,0,0"
+                       Opacity="0.75"
+                       Text="選択中: （なし）"
+                       TextTrimming="CharacterEllipsis" />
+        </Grid>
 
         <ListBox x:Name="CommandListBox"
                  Grid.Row="3"
                  ItemsSource="{Binding VisibleCommands}"
                  HorizontalContentAlignment="Stretch"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 MouseDoubleClick="CommandListBox_MouseDoubleClick"
+                 SelectionChanged="CommandListBox_SelectionChanged"
+                 PreviewMouseLeftButtonUp="CommandListBox_PreviewMouseLeftButtonUp"
                  PreviewKeyDown="CommandListBox_PreviewKeyDown"
                  ContextMenuOpening="CommandListBox_ContextMenuOpening">
             <ListBox.ContextMenu>
@@ -171,6 +185,6 @@
         <TextBlock Grid.Row="4"
                    Margin="0,8,0,0"
                    Opacity="0.75"
-                   Text="Enter: 実行   ↑↓: 選択   右クリック: サブコマンド/編集/削除   Esc: 隠す" />
+                   Text="クリック/Enter: 実行   Code入力中の↑↓: 選択   右クリック: サブコマンド/編集/削除   Esc: 隠す" />
     </Grid>
 </Window>

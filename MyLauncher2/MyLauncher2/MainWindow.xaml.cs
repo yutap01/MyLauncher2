@@ -48,6 +48,18 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        Loaded += (_, _) =>
+        {
+            SelectInitialCommandIfNeeded();
+            UpdateSelectedCommandDisplay();
+        };
+
+        CommandListBox.ItemContainerGenerator.ItemsChanged += (_, _) =>
+        {
+            SelectInitialCommandIfNeeded();
+            UpdateSelectedCommandDisplay();
+        };
     }
 
     #endregion

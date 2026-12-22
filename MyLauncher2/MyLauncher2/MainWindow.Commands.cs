@@ -1,24 +1,33 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 using MyLauncher2.Models;
 
 namespace MyLauncher2.Views;
 
 /// <summary>
-/// コマンド一覧の実行操作（ダブルクリック・Enter・コンテキストメニュー）を担当します。
+/// コマンド一覧の実行操作（シングルクリック・Enter・コンテキストメニュー）を担当します。
 /// </summary>
 public partial class MainWindow
 {
     private bool _isExecuting;
+    private bool _isSelectingInitialCommand;
 
-    private async void CommandListBox_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private async void CommandListBox_PreviewMouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (CommandListBox.SelectedItem is LauncherCommand selected)
+        if (_isExecuting)
         {
-            await ExecuteCommandAsync(selected).ConfigureAwait(true);
-            e.Handled = true;
+            return;
         }
+
+        if (!TryResolveClickedCommand(e.OriginalSource as DependencyObject, out var selected))
+        {
+            return;
+        }
+
+        await ExecuteCommandAsync(selected).ConfigureAwait(true);
+        e.Handled = true;
     }
 
     private async void CommandListBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -228,6 +237,130 @@ public partial class MainWindow
             "ステップ一覧",
             System.Windows.MessageBoxButton.OK,
             System.Windows.MessageBoxImage.Information);
+    }
+
+    private void CommandListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_isSelectingInitialCommand)
+        {
+            return;
+        }
+
+        SelectInitialCommandIfNeeded();
+        UpdateSelectedCommandDisplay();
+    }
+
+    private async void CodeInputBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Up)
+        {
+            MoveSelectionBy(-1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == System.Windows.Input.Key.Down)
+        {
+            MoveSelectionBy(1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            if (CommandListBox.SelectedItem is LauncherCommand selected)
+            {
+                await ExecuteCommandAsync(selected).ConfigureAwait(true);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void SelectInitialCommandIfNeeded()
+    {
+        if (CommandListBox.SelectedItem is LauncherCommand)
+        {
+            return;
+        }
+
+        if (CommandListBox.Items.Count <= 0)
+        {
+            return;
+        }
+
+        _isSelectingInitialCommand = true;
+        try
+        {
+            CommandListBox.SelectedIndex = 0;
+        }
+        finally
+        {
+            _isSelectingInitialCommand = false;
+        }
+    }
+
+    private void MoveSelectionBy(int delta)
+    {
+        if (CommandListBox.Items.Count <= 0)
+        {
+            return;
+        }
+
+        var currentIndex = CommandListBox.SelectedIndex;
+        var nextIndex = currentIndex switch
+        {
+            < 0 when delta > 0 => 0,
+            < 0 => CommandListBox.Items.Count - 1,
+            _ => Math.Clamp(currentIndex + delta, 0, CommandListBox.Items.Count - 1)
+        };
+
+        CommandListBox.SelectedIndex = nextIndex;
+        if (CommandListBox.SelectedItem is LauncherCommand selected)
+        {
+            CommandListBox.ScrollIntoView(selected);
+        }
+    }
+
+    private void UpdateSelectedCommandDisplay()
+    {
+        if (CommandListBox.SelectedItem is LauncherCommand selected)
+        {
+            var code = string.IsNullOrWhiteSpace(selected.ShortcutHint) ? "--" : selected.ShortcutHint;
+            SelectedCommandTextBlock.Text = $"選択中: [{code}] {selected.Title}";
+            return;
+        }
+
+        SelectedCommandTextBlock.Text = "選択中: （なし）";
+    }
+
+    private bool TryResolveClickedCommand(DependencyObject? source, out LauncherCommand command)
+    {
+        command = null!;
+
+        var current = source;
+        while (current is not null)
+        {
+            if (current is System.Windows.Controls.ListBoxItem item)
+            {
+                if (item.DataContext is LauncherCommand clicked)
+                {
+                    command = clicked;
+                    if (!Equals(CommandListBox.SelectedItem, clicked))
+                    {
+                        CommandListBox.SelectedItem = clicked;
+                    }
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     private async Task ExecuteCommandAsync(LauncherCommand command)
