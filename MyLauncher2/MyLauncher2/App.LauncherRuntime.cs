@@ -106,6 +106,22 @@ public partial class App
     }
 
     /// <summary>
+    /// コマンド本体と使用統計を同時に削除し、一覧を再描画します。
+    /// </summary>
+    /// <param name="command">削除対象コマンド。</param>
+    public void DeleteCommandFromUi(LauncherCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        CommandDeletionHelper.DeleteWithStats(
+            command,
+            commandId => RemoveCommandAndSave(commandId),
+            UsageStatsStore);
+
+        RefreshCommandListViewModel();
+    }
+
+    /// <summary>
     /// トリガー設定ファイルを既定アプリで開きます。
     /// </summary>
     private void OpenTriggerConfigFile()

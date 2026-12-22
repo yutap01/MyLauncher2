@@ -1,5 +1,4 @@
-﻿// ファイルパス: App.UsageStats.cs（全文・使用統計と3段構え保存）
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Threading;
 using MyLauncher2.Services;
@@ -32,6 +31,12 @@ public partial class App
     /// </summary>
     private void InitializeUsageStatsStore()
     {
+        // 終了処理中の再初期化を防止する
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
         // 再初期化時に備えて既存タイマーとストアを先に片付ける
         if (_usageStatsFlushTimer is not null)
         {
@@ -40,7 +45,9 @@ public partial class App
             _usageStatsFlushTimer = null;
         }
 
-        _usageStatsStoreService?.Dispose();
+        var previousStore = _usageStatsStoreService;
+        _usageStatsStoreService = null;
+        previousStore?.Dispose();
 
         // 統計ファイルを読み込み（破損時は .bak フォールバック・未存在時は空統計）
         var statsPath = ResolveAppDataFilePath(UsageStatsFileName);
@@ -57,8 +64,6 @@ public partial class App
         _usageStatsFlushTimer.Start();
     }
 
-
-    // ファイルパス: App.xaml.cs（部分差し替え・FlushUsageStatsSafe）
     /// <summary>
     /// ダーティ状態の場合のみ <c>UsageStats.json</c> を安全にフラッシュします。
     /// </summary>
@@ -80,6 +85,7 @@ public partial class App
             System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush completed ({effectiveReason}): flushed={flushed}");
         } catch (ObjectDisposedException ex)
         {
+            // 終了・破棄済みストアへのアクセスは想定内のため分離して記録する
             System.Diagnostics.Debug.WriteLine($"[UsageStats] Flush skipped, store disposed ({effectiveReason}): {ex.Message}");
         } catch (Exception ex)
         {
@@ -135,8 +141,9 @@ public partial class App
     /// </summary>
     private void DisposeUsageStatsStore()
     {
-        _usageStatsStoreService?.Dispose();
+        var store = _usageStatsStoreService;
         _usageStatsStoreService = null;
+        store?.Dispose();
     }
 
     #endregion

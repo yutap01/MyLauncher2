@@ -3,39 +3,82 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStartupLocation="Manual"
         ShowInTaskbar="False"
-        Width="680"
-        Height="460"
-        MinWidth="480"
-        MinHeight="320"
-        MaxWidth="960"
-        MaxHeight="720"
+        Width="900"
+        Height="560"
+        MinWidth="700"
+        MinHeight="420"
+        MaxWidth="1200"
+        MaxHeight="900"
         ResizeMode="CanResizeWithGrip">
 
-    <Grid Margin="12" Height="484" Width="804">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- コード入力欄 -->
-        <TextBox x:Name="CodeInputBox"
-             Grid.Row="0"
-             Margin="0,0,0,8"
-             Padding="8,6"
-             FontSize="14"
-             MaxLength="2"
-             CharacterCasing="Upper"
-             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="110" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="150" />
+            </Grid.ColumnDefinitions>
 
-        <!-- コマンド一覧（ダブルクリックまたは Enter で実行、右クリックでサブコマンド表示） -->
+            <TextBox x:Name="CodeInputBox"
+                     Grid.Column="0"
+                     Margin="0,0,8,0"
+                     Padding="8,6"
+                     FontSize="14"
+                     MaxLength="2"
+                     CharacterCasing="Upper"
+                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+
+            <TextBox Grid.Column="1"
+                     Margin="0,0,8,0"
+                     Padding="8,6"
+                     FontSize="14"
+                     Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}" />
+
+            <ComboBox Grid.Column="2"
+                      ItemsSource="{Binding SortOptions}"
+                      SelectedItem="{Binding SelectedSortOption, UpdateSourceTrigger=PropertyChanged}"
+                      Padding="6,4" />
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ComboBox Grid.Column="0"
+                      Margin="0,0,8,0"
+                      ItemsSource="{Binding MajorCategoryOptions}"
+                      SelectedItem="{Binding SelectedMajorCategory, UpdateSourceTrigger=PropertyChanged}"
+                      Padding="6,4" />
+
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding MinorCategoryOptions}"
+                      SelectedItem="{Binding SelectedMinorCategory, UpdateSourceTrigger=PropertyChanged}"
+                      Padding="6,4" />
+        </Grid>
+
+        <TextBlock Grid.Row="2"
+                   Margin="0,0,0,6"
+                   FontWeight="SemiBold"
+                   Text="コマンド一覧" />
+
         <ListBox x:Name="CommandListBox"
-             Grid.Row="1"
-             ItemsSource="{Binding VisibleCommands}"
-             HorizontalContentAlignment="Stretch"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-             MouseDoubleClick="CommandListBox_MouseDoubleClick"
-             PreviewKeyDown="CommandListBox_PreviewKeyDown"
-             ContextMenuOpening="CommandListBox_ContextMenuOpening">
+                 Grid.Row="3"
+                 ItemsSource="{Binding VisibleCommands}"
+                 HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 MouseDoubleClick="CommandListBox_MouseDoubleClick"
+                 PreviewKeyDown="CommandListBox_PreviewKeyDown"
+                 ContextMenuOpening="CommandListBox_ContextMenuOpening">
             <ListBox.ContextMenu>
                 <ContextMenu />
             </ListBox.ContextMenu>
@@ -44,86 +87,62 @@
                     <Grid Margin="6,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="110" />
-                            <ColumnDefinition Width="170" />
-                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="62" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="64" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- 左側: アイコン -->
                         <Image Grid.Column="0"
-                           Width="24"
-                           Height="24"
-                           Margin="0,0,10,0"
-                           VerticalAlignment="Center"
-                           Source="{Binding IconPath}" />
+                               Width="24"
+                               Height="24"
+                               Margin="0,0,10,0"
+                               VerticalAlignment="Center"
+                               Source="{Binding IconPath}" />
 
-                        <!-- 大分類列 -->
                         <TextBlock Grid.Column="1"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               Opacity="0.85"
-                               Text="{Binding MajorCategoryName}"
-                               TextTrimming="CharacterEllipsis" />
-
-                        <!-- 小分類列（複数時はカンマ連結） -->
-                        <TextBlock Grid.Column="2"
-                               Margin="8,0,8,0"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               Opacity="0.75"
-                               Text="{Binding MinorCategoryDisplay}"
-                               TextTrimming="CharacterEllipsis" />
-
-                        <!-- タイトル列 -->
-                        <TextBlock Grid.Column="3"
-                               Margin="8,0,8,0"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Text="{Binding Title}"
-                               TextTrimming="CharacterEllipsis" />
-
-                        <!-- ターゲット列 -->
-                        <TextBlock Grid.Column="4"
-                               Margin="8,0,0,0"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               Opacity="0.8"
-                               Text="{Binding Target}"
-                               TextTrimming="CharacterEllipsis" />
-
-                        <!-- 右端: ショートカットヒントバッジ（未設定時は Collapsed） -->
-                        <Border Grid.Column="5"
-                            Margin="12,0,0,0"
-                            Padding="6,2"
-                            VerticalAlignment="Center"
-                            CornerRadius="4"
-                            Background="#1A000000"
-                            BorderBrush="#33000000"
-                            BorderThickness="1"
-                            IsHitTestVisible="False">
-                            <TextBlock Text="{Binding ShortcutHint}"
-                                   FontSize="11"
+                                   VerticalAlignment="Center"
+                                   Text="{Binding ShortcutHint}"
                                    FontFamily="Consolas, Meiryo UI"
+                                   FontWeight="SemiBold"
                                    Opacity="0.85" />
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShortcutHint}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding ShortcutHint}" Value="">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Margin="8,0,0,0" Opacity="0.6" Text="{Binding MinorCategoryDisplay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Border Grid.Column="3"
+                                Margin="8,0,0,0"
+                                Padding="6,2"
+                                CornerRadius="4"
+                                Background="#1A000000"
+                                BorderBrush="#33000000"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Kind}" FontSize="11" Opacity="0.85" />
                         </Border>
+
+                        <TextBlock Grid.Column="4"
+                                   Margin="8,0,0,0"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Right"
+                                   Text="{Binding UsageCount, StringFormat={}{0}回}" />
+
+                        <TextBlock Grid.Column="5"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center"
+                                   FontSize="13"
+                                   Text=">" />
                     </Grid>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+
+        <TextBlock Grid.Row="4"
+                   Margin="0,8,0,0"
+                   Opacity="0.75"
+                   Text="Enter: 実行   ↑↓: 選択   右クリック: サブコマンド/編集/削除   Esc: 隠す" />
     </Grid>
 </Window>

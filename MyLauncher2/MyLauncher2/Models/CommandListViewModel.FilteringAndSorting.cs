@@ -12,45 +12,141 @@ namespace MyLauncher2.ViewModels
         #region フィルタ・ソート連携
 
         /// <summary>
-        /// 検索語と使用統計ストアを適用し、並び替え済みのコマンド列を生成します。
+        /// 条件を適用し、表示順にキー採番済みのコマンド列を生成します。
         /// </summary>
-        /// <param name="commands">元のコマンド一覧。</param>
-        /// <param name="searchText">検索キーワード。</param>
-        /// <param name="usageStatsStore">使用統計ストアサービス（未注入時は <c>null</c> 可）。</param>
-        /// <returns>フィルタおよびソート適用後のコマンド一覧。</returns>
         public static IReadOnlyList<LauncherCommand> BuildFilteredAndSortedCommands(
             IEnumerable<LauncherCommand>? commands,
-            string? searchText,
+            string? codeInput,
+            string? searchKeyword,
+            string? selectedMajorCategory,
+            string? selectedMinorCategory,
+            string? selectedSortOption,
             CommandUsageStatsStoreService? usageStatsStore)
         {
-            // 入力が空の場合は安全に空配列を返す
             if (commands is null)
             {
                 return Array.Empty<LauncherCommand>();
             }
 
-            // 使用統計（UsageCount → LastUsedAt → Title）で配置順を決定する
-            var ordered = commands
-                .Where(command => command is not null)
-                .OrderByDescending(command => GetEffectiveUsageCount(command, usageStatsStore))
-                .ThenByDescending(command => GetEffectiveLastUsedAt(command, usageStatsStore) ?? DateTimeOffset.MinValue)
-                .ThenBy(command => command.Title ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var majorFilter = string.IsNullOrWhiteSpace(selectedMajorCategory) ? AllCategoryOption : selectedMajorCategory;
+            var minorFilter = string.IsNullOrWhiteSpace(selectedMinorCategory) ? AllCategoryOption : selectedMinorCategory;
 
-            // 配置順に毎回キーを採番する（AA, AB, ... , ZZ）
+            var filtered = commands
+                .Where(command => command is not null)
+                .Where(command => MatchesMajorMinor(command, majorFilter, minorFilter))
+                .Where(command => MatchesSearchKeyword(command, searchKeyword));
+
+            var ordered = OrderCommands(filtered, selectedSortOption, usageStatsStore).ToList();
+
             for (var index = 0; index < ordered.Count; index++)
             {
-                ordered[index].ShortcutHint = BuildEntryCode(index);
+                var command = ordered[index];
+                command.ShortcutHint = BuildEntryCode(index);
+
+                var effectiveUsageCount = GetEffectiveUsageCount(command, usageStatsStore);
+                command.UsageCount = (int)Math.Min(int.MaxValue, Math.Max(0, effectiveUsageCount));
             }
 
-            // CodeInputBox の 1〜2 文字コードを正規化して絞り込む
-            var normalizedCode = NormalizeCodeQuery(searchText);
+            var normalizedCode = NormalizeCodeQuery(codeInput);
             var hasCode = !string.IsNullOrWhiteSpace(normalizedCode);
 
             return ordered
                 .Where(command => MatchesCodeQuery(command.ShortcutHint, normalizedCode!, hasCode))
                 .ToList();
+        }
+
+        /// <summary>
+        /// 対象コレクションを最新のフィルタ・ソート結果で置き換えます。
+        /// </summary>
+        public static void RefreshCommandCollection(
+            ObservableCollection<LauncherCommand> targetCollection,
+            IEnumerable<LauncherCommand>? sourceCommands,
+            string? codeInput,
+            string? searchKeyword,
+            string? selectedMajorCategory,
+            string? selectedMinorCategory,
+            string? selectedSortOption,
+            CommandUsageStatsStoreService? usageStatsStore)
+        {
+            var sorted = BuildFilteredAndSortedCommands(
+                sourceCommands,
+                codeInput,
+                searchKeyword,
+                selectedMajorCategory,
+                selectedMinorCategory,
+                selectedSortOption,
+                usageStatsStore);
+
+            targetCollection.Clear();
+            foreach (var command in sorted)
+            {
+                targetCollection.Add(command);
+            }
+        }
+
+        /// <summary>
+        /// 大分類・小分類条件への一致を判定します。
+        /// </summary>
+        private static bool MatchesMajorMinor(
+            LauncherCommand command,
+            string? selectedMajorCategory,
+            string? selectedMinorCategory)
+        {
+            var majorMatched = selectedMajorCategory == AllCategoryOption
+                || string.Equals(command.MajorCategoryName, selectedMajorCategory, StringComparison.CurrentCulture);
+
+            if (!majorMatched)
+            {
+                return false;
+            }
+
+            return selectedMinorCategory == AllCategoryOption
+                || command.MinorCategoryNames.Any(name => string.Equals(name, selectedMinorCategory, StringComparison.CurrentCulture));
+        }
+
+        /// <summary>
+        /// タイトル・種別・ターゲットに対する検索一致を判定します。
+        /// </summary>
+        private static bool MatchesSearchKeyword(LauncherCommand command, string? searchKeyword)
+        {
+            if (string.IsNullOrWhiteSpace(searchKeyword))
+            {
+                return true;
+            }
+
+            var keyword = searchKeyword.Trim();
+            return ContainsIgnoreCase(command.Title, keyword)
+                || ContainsIgnoreCase(command.Target, keyword)
+                || ContainsIgnoreCase(command.Kind.ToString(), keyword)
+                || ContainsIgnoreCase(command.MajorCategoryName, keyword)
+                || ContainsIgnoreCase(command.MinorCategoryDisplay, keyword);
+        }
+
+        /// <summary>
+        /// 並び替え種別に応じた順序を返します。
+        /// </summary>
+        private static IOrderedEnumerable<LauncherCommand> OrderCommands(
+            IEnumerable<LauncherCommand> commands,
+            string? selectedSortOption,
+            CommandUsageStatsStoreService? usageStatsStore)
+        {
+            return selectedSortOption switch
+            {
+                SortByTitle => commands
+                    .OrderBy(command => command.Title ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+
+                SortByLastUsedAt => commands
+                    .OrderByDescending(command => GetEffectiveLastUsedAt(command, usageStatsStore) ?? DateTimeOffset.MinValue)
+                    .ThenBy(command => command.Title ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+
+                _ => commands
+                    .OrderByDescending(command => GetEffectiveUsageCount(command, usageStatsStore))
+                    .ThenByDescending(command => GetEffectiveLastUsedAt(command, usageStatsStore) ?? DateTimeOffset.MinValue)
+                    .ThenBy(command => command.Title ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(command => command.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            };
         }
 
         /// <summary>
@@ -61,7 +157,6 @@ namespace MyLauncher2.ViewModels
             string normalizedCode,
             bool hasCode)
         {
-            // コード入力が空ならすべて一致扱いとする
             if (!hasCode)
             {
                 return true;
@@ -73,7 +168,6 @@ namespace MyLauncher2.ViewModels
                 return false;
             }
 
-            // 1文字入力時は前方一致、2文字入力時は完全一致で絞り込む
             return normalizedCode.Length == 1
                 ? normalizedCommandCode.StartsWith(normalizedCode, StringComparison.OrdinalIgnoreCase)
                 : string.Equals(normalizedCommandCode, normalizedCode, StringComparison.OrdinalIgnoreCase);
@@ -114,13 +208,21 @@ namespace MyLauncher2.ViewModels
         }
 
         /// <summary>
+        /// 文字列に指定の部分文字列が含まれるかを判定します。
+        /// </summary>
+        private static bool ContainsIgnoreCase(string? source, string keyword)
+        {
+            return !string.IsNullOrWhiteSpace(source)
+                && source.Contains(keyword, StringComparison.CurrentCultureIgnoreCase);
+        }
+
+        /// <summary>
         /// ストア値とコマンド側キャッシュの大きい方から実効使用回数を取得します。
         /// </summary>
         private static long GetEffectiveUsageCount(
             LauncherCommand command,
             CommandUsageStatsStoreService? usageStatsStore)
         {
-            // ストア優先で参照し、未記録時はモデル側の UsageCount をフォールバックとする
             var storeCount = usageStatsStore?.GetUsageCount(command.Id) ?? 0L;
             return Math.Max(storeCount, command.UsageCount);
         }
@@ -132,7 +234,6 @@ namespace MyLauncher2.ViewModels
             LauncherCommand command,
             CommandUsageStatsStoreService? usageStatsStore)
         {
-            // ストア側の最終使用日時を優先し、無ければモデル側の LastUsedAt を使う
             var storeLastUsed = usageStatsStore?.GetLastUsedAt(command.Id);
             var modelLastUsed = command.LastUsedAt;
 
@@ -147,29 +248,6 @@ namespace MyLauncher2.ViewModels
             }
 
             return storeLastUsed >= modelLastUsed ? storeLastUsed : modelLastUsed;
-        }
-
-        /// <summary>
-        /// 対象コレクションを最新のフィルタ・ソート結果で置き換えます。
-        /// </summary>
-        /// <param name="targetCollection">UI バインド先のコレクション。</param>
-        /// <param name="sourceCommands">元のコマンド一覧。</param>
-        /// <param name="searchText">現在の検索語。</param>
-        /// <param name="usageStatsStore">使用統計ストアサービス。</param>
-        public static void RefreshCommandCollection(
-            ObservableCollection<LauncherCommand> targetCollection,
-            IEnumerable<LauncherCommand>? sourceCommands,
-            string? searchText,
-            CommandUsageStatsStoreService? usageStatsStore)
-        {
-            // 差分反映前に結果を確定させてからコレクションを入れ替える
-            var sorted = BuildFilteredAndSortedCommands(sourceCommands, searchText, usageStatsStore);
-
-            targetCollection.Clear();
-            foreach (var command in sorted)
-            {
-                targetCollection.Add(command);
-            }
         }
 
         #endregion

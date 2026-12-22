@@ -1,4 +1,4 @@
-﻿// ファイルパス: Services/CommandExecutionService.cs（全文）
+﻿
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -117,7 +117,14 @@ public sealed partial class CommandExecutionService
                             UseShellExecute = true
                         };
                         using var process = Process.Start(psi);
-                        return Task.FromResult(process is not null);
+                        if (process is null)
+                        {
+                            // シェル起動でプロセス／ハンドルが得られない場合は失敗扱いとする
+                            Debug.WriteLine($"[CommandExecution] Process.Start returned null ({kind}): {target}");
+                            return Task.FromResult(false);
+                        }
+
+                        return Task.FromResult(true);
                     }
 
                 case LauncherCommandKind.Clipboard:
@@ -136,6 +143,11 @@ public sealed partial class CommandExecutionService
                 default:
                     return Task.FromResult(false);
             }
+        } catch (ObjectDisposedException ex)
+        {
+            // 破棄済みリソースへの参照は終了／キャンセル競合として分離ログ化する
+            Debug.WriteLine($"[CommandExecution] Aborted, disposed ({kind}): {ex.Message}");
+            return Task.FromResult(false);
         } catch (Exception ex)
         {
             Debug.WriteLine($"[CommandExecution] Failed ({kind}): {ex.Message}");

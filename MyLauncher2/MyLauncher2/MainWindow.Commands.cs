@@ -5,7 +5,7 @@ using MyLauncher2.Models;
 namespace MyLauncher2.Views;
 
 /// <summary>
-/// コマンド一覧の実行操作（ダブルクリック・Enter・サブコマンド）を担当します。
+/// コマンド一覧の実行操作（ダブルクリック・Enter・コンテキストメニュー）を担当します。
 /// </summary>
 public partial class MainWindow
 {
@@ -15,7 +15,7 @@ public partial class MainWindow
     {
         if (CommandListBox.SelectedItem is LauncherCommand selected)
         {
-            await ExecuteCommandAsync(selected);
+            await ExecuteCommandAsync(selected).ConfigureAwait(true);
             e.Handled = true;
         }
     }
@@ -29,7 +29,7 @@ public partial class MainWindow
 
         if (CommandListBox.SelectedItem is LauncherCommand selected)
         {
-            await ExecuteCommandAsync(selected);
+            await ExecuteCommandAsync(selected).ConfigureAwait(true);
             e.Handled = true;
         }
     }
@@ -50,22 +50,69 @@ public partial class MainWindow
 
         contextMenu.Items.Clear();
 
-        if (listBox.SelectedItem is not LauncherCommand selected || selected.SubCommands.Count == 0)
+        if (listBox.SelectedItem is not LauncherCommand selected)
         {
             e.Handled = true;
             return;
         }
 
-        foreach (var subCommand in selected.SubCommands)
+        var executeMenu = new System.Windows.Controls.MenuItem
         {
-            var menuItem = new System.Windows.Controls.MenuItem
+            Header = "実行",
+            Tag = selected
+        };
+        executeMenu.Click += OnExecuteMenuItemClick;
+        contextMenu.Items.Add(executeMenu);
+
+        if (selected.SubCommands.Count > 0)
+        {
+            var subCommandsMenu = new System.Windows.Controls.MenuItem
             {
-                Header = subCommand.Title,
-                Tag = subCommand
+                Header = "サブコマンド"
             };
-            menuItem.Click += OnSubCommandMenuItemClick;
-            contextMenu.Items.Add(menuItem);
+
+            foreach (var subCommand in selected.SubCommands)
+            {
+                var menuItem = new System.Windows.Controls.MenuItem
+                {
+                    Header = subCommand.Title,
+                    Tag = subCommand
+                };
+                menuItem.Click += OnSubCommandMenuItemClick;
+                subCommandsMenu.Items.Add(menuItem);
+            }
+
+            contextMenu.Items.Add(new System.Windows.Controls.Separator());
+            contextMenu.Items.Add(subCommandsMenu);
         }
+
+        contextMenu.Items.Add(new System.Windows.Controls.Separator());
+
+        var editMenu = new System.Windows.Controls.MenuItem
+        {
+            Header = "編集...",
+            Tag = selected
+        };
+        editMenu.Click += OnEditMenuItemClick;
+        contextMenu.Items.Add(editMenu);
+
+        var deleteMenu = new System.Windows.Controls.MenuItem
+        {
+            Header = "削除（統計も同時掃除）",
+            Tag = selected
+        };
+        deleteMenu.Click += OnDeleteMenuItemClick;
+        contextMenu.Items.Add(deleteMenu);
+    }
+
+    private async void OnExecuteMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem { Tag: LauncherCommand command })
+        {
+            return;
+        }
+
+        await ExecuteCommandAsync(command).ConfigureAwait(true);
     }
 
     private async void OnSubCommandMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
@@ -85,6 +132,42 @@ public partial class MainWindow
         {
             Hide();
         }
+    }
+
+    private void OnEditMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
+    {
+        System.Windows.MessageBox.Show(
+            "編集ダイアログは次フェーズで接続します。",
+            "MyLauncher2",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
+    private void OnDeleteMenuItemClick(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem { Tag: LauncherCommand command })
+        {
+            return;
+        }
+
+        if (System.Windows.Application.Current is not App app)
+        {
+            return;
+        }
+
+        var result = System.Windows.MessageBox.Show(
+            $"『{command.Title}』を削除します。使用統計も同時に掃除します。よろしいですか？",
+            "MyLauncher2",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No);
+
+        if (result != System.Windows.MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        app.DeleteCommandFromUi(command);
     }
 
     private async Task ExecuteCommandAsync(LauncherCommand command)

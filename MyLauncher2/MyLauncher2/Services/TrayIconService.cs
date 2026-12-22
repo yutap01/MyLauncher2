@@ -18,17 +18,17 @@ public sealed class TrayIconService : IDisposable
         /// <summary>
         /// 通知アイコンのツールチップ表示名。
         /// </summary>
-        public const string TrayTooltip = "MyLauncher 2";
+        public const string TrayTooltip = "MyLauncher2";
 
         /// <summary>
         /// ランチャーを開くメニュー項目のラベル。
         /// </summary>
-        public const string Open = "開く";
+        public const string Open = "コマンド一覧を表示";
 
         /// <summary>
         /// 設定画面を開くメニュー項目のラベル。
         /// </summary>
-        public const string Settings = "設定";
+        public const string Settings = "設定...";
 
         /// <summary>
         /// アプリケーションを終了するメニュー項目のラベル。
