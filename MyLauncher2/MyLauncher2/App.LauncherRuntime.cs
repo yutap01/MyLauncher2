@@ -1,5 +1,7 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -34,7 +36,7 @@ public partial class App
         _trayIconService?.Dispose();
         _trayIconService = new TrayIconService(
             onShowRequested: ShowLauncherSafe,
-            onSettingsRequested: OpenTriggerConfigFile,
+            onSettingsRequested: OpenSettingsFromTray,
             onExitRequested: RequestApplicationShutdown);
     }
 
@@ -122,32 +124,146 @@ public partial class App
     }
 
     /// <summary>
-    /// トリガー設定ファイルを既定アプリで開きます。
+    /// メイン画面から設定ダイアログを開きます。
     /// </summary>
-    private void OpenTriggerConfigFile()
+    /// <param name="owner">親ウィンドウ。</param>
+    public void OpenSettingsFromUi(Window owner)
     {
+        ArgumentNullException.ThrowIfNull(owner);
+        OpenSettingsDialog(owner);
+    }
+
+    /// <summary>
+    /// トレイメニューから設定ダイアログを開きます。
+    /// </summary>
+    private void OpenSettingsFromTray()
+    {
+        OpenSettingsDialog(_mainWindow);
+    }
+
+    /// <summary>
+    /// トリガー設定およびキャッシュ操作ダイアログを表示します。
+    /// </summary>
+    /// <param name="owner">親ウィンドウ。</param>
+    private void OpenSettingsDialog(Window? owner)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => OpenSettingsDialog(owner));
+            return;
+        }
+
         try
         {
-            var configPath = ResolveAppDataFilePath(TriggersFileName);
-            _triggerStoreService ??= new TriggerStoreService(configPath);
-
-            var config = ResolveTriggerConfig();
-            _triggerStoreService.Save(config);
-
-            var info = new ProcessStartInfo
+            var targetOwner = owner ?? _mainWindow;
+            var dialog = new TriggerSettingsWindow(
+                CloneTriggerConfig(ResolveTriggerConfig()),
+                ResolveAppDataFilePath(CommandsFileName),
+                ResolveAppDataFilePath(TriggersFileName),
+                ResolveAppDataFilePath(UsageStatsFileName),
+                IconCache.CacheDirectory)
             {
-                FileName = configPath,
-                UseShellExecute = true
+                Owner = targetOwner
             };
-            Process.Start(info);
+
+            if (targetOwner is MainWindow mainWindow)
+            {
+                mainWindow.SuppressHideOnDeactivate(true);
+            }
+
+            try
+            {
+                if (dialog.ShowDialog() != true)
+                {
+                    return;
+                }
+            }
+            finally
+            {
+                if (targetOwner is MainWindow ownerMainWindow)
+                {
+                    ownerMainWindow.SuppressHideOnDeactivate(false);
+                }
+            }
+
+            ApplyTriggerConfig(dialog.TriggerConfig);
+
+            if (dialog.ReloadIconCacheRequested)
+            {
+                ReloadIconCaches();
+            }
+
+            if (dialog.CleanupIconCacheRequested)
+            {
+                CleanupIconCaches();
+            }
         }
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show(
-                $"設定ファイルを開けませんでした。{Environment.NewLine}{ex.Message}",
+                $"設定画面を開けませんでした。{Environment.NewLine}{ex.Message}",
                 "MyLauncher2",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// トリガー設定を安全に複製します。
+    /// </summary>
+    /// <param name="source">複製元設定。</param>
+    /// <returns>複製後の設定。</returns>
+    private static ActionTriggerConfig CloneTriggerConfig(ActionTriggerConfig source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        return new ActionTriggerConfig
+        {
+            SchemaVersion = source.SchemaVersion,
+            DesktopDoubleClickHook = new DesktopDoubleClickTriggerConfig
+            {
+                Enabled = source.DesktopDoubleClickHook?.Enabled ?? true,
+                TimeoutMs = source.DesktopDoubleClickHook?.TimeoutMs ?? 400
+            },
+            ChordKeyHook = new ChordKeyTriggerConfig
+            {
+                Enabled = source.ChordKeyHook?.Enabled ?? true,
+                Keys = source.ChordKeyHook?.Keys?.ToList() ?? new List<string>()
+            },
+            DoubleTapKeyHook = new DoubleTapKeyTriggerConfig
+            {
+                Enabled = source.DoubleTapKeyHook?.Enabled ?? true,
+                Keys = source.DoubleTapKeyHook?.Keys?.ToList() ?? new List<string>()
+            },
+            SingleKeys = new SingleKeyTriggerConfig
+            {
+                Enabled = source.SingleKeys?.Enabled ?? true,
+                Keys = source.SingleKeys?.Keys?.ToList() ?? new List<string>()
+            }
+        };
+    }
+
+    /// <summary>
+    /// アイコンキャッシュをメモリ上で再読込可能な状態へ戻します。
+    /// </summary>
+    private void ReloadIconCaches()
+    {
+        IconCache.ClearMemoryCache();
+        FallbackIcons.ClearCache();
+        RefreshCommandListViewModel();
+    }
+
+    /// <summary>
+    /// アイコンキャッシュをディスク・メモリ両方から掃除します。
+    /// </summary>
+    private void CleanupIconCaches()
+    {
+        ReloadIconCaches();
+
+        var cacheDirectory = IconCache.CacheDirectory;
+        if (Directory.Exists(cacheDirectory))
+        {
+            Directory.Delete(cacheDirectory, recursive: true);
         }
     }
 
